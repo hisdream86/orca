@@ -1,4 +1,6 @@
-export const DEFAULT_MAC_COMMAND_PATH = '/usr/local/bin/orca'
+import { FORK_CLI_COMMAND_NAME } from '../../../shared/fork/branding/branding' // fork(branding)
+
+export const DEFAULT_MAC_COMMAND_PATH = `/usr/local/bin/${FORK_CLI_COMMAND_NAME}` // fork(branding)
 export const DEV_COMMAND_NAME = 'orca-dev'
 export const LEGACY_LINUX_COMMAND_NAME = 'orca'
 export const DEV_LAUNCHER_DIR = ['cli', 'bin'] as const
