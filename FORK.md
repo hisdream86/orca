@@ -66,7 +66,12 @@ Pick a short kebab-case feature name, say `<feature>`. Then:
      preload bridge.
    - **Strings:** keep a catalog in `src/renderer/src/fork/<feature>/locales/en.json`, read through
      a small helper (`useSlackText()` in Slack's case). Do not call upstream's `t()` with fork keys,
-     because its catalog checks would require them in upstream's `en.json`.
+     because its catalog checks would require them in upstream's `en.json`. The helper passes the
+     template through `brandForkUiCopy()`, so "Orca" in fork copy shows as Orcastra.
+   - **ASCII in regexes:** write non-ASCII in regex literals and `String.raw` templates as
+     `\uXXXX`. esbuild escapes everything else, but these stay raw and the Linux server bundle
+     (`orca-server-linux-*.tar.gz`) refuses non-ASCII. `src/shared/fork/core/fork-source-ascii.test.ts`
+     checks it.
    - **CLI:** wrap upstream's spec list and handler group in their registry files, as Slack does in
      `src/cli/specs/index.ts` and `reference-handler-group.ts`. Do not edit upstream handlers.
    - **Tests:** keep them inside the fork directory, for example

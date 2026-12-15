@@ -5,10 +5,11 @@ import { FORK_APP_NAME } from './branding'
 const APP_NAME_PATTERN = /(?<![A-Za-z0-9_@/\\.:~])Orca(?![A-Za-z0-9_/\\@]|\.[A-Za-z0-9])/g
 
 // Official services and products Orcastra connects to keep their names, in every catalog language.
+// Non-ASCII is written as \uXXXX: the orcad server bundle must be pure ASCII.
 const OFFICIAL_NAME_AFTER =
-  /^[\s -]*(?:Cloud|Relay|Mobile|Bots?\b|Space\b|Dark\b|Light\b|IDE\b|AppImage|Computer Use|Menu Bar|Agents\.app|[Aa]ccounts?\b|계정|アカウント|账户|账号|帳戶|帳號|Konto|hesab)/
+  /^[\s\u00A0-]*(?:Cloud|Relay|Mobile|Bots?\b|Space\b|Dark\b|Light\b|IDE\b|AppImage|Computer Use|Menu Bar|Agents\.app|[Aa]ccounts?\b|\uACC4\uC815|\u30A2\u30AB\u30A6\u30F3\u30C8|\u8D26\u6237|\u8D26\u53F7|\u5E33\u6236|\u5E33\u865F|Konto|hesab)/
 const OFFICIAL_NAME_BEFORE =
-  /(?:\b(?:compte|comptes|cuenta de|cuenta|conta do|conta da|conta|account)|аккаунт|аккаунта|учётная запись|учётной записи|Учётная запись)[\s ]+$/i
+  /(?:\b(?:compte|comptes|cuenta de|cuenta|conta do|conta da|conta|account)|\u0430\u043A\u043A\u0430\u0443\u043D\u0442|\u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0430|\u0443\u0447\u0451\u0442\u043D\u0430\u044F \u0437\u0430\u043F\u0438\u0441\u044C|\u0443\u0447\u0451\u0442\u043D\u043E\u0439 \u0437\u0430\u043F\u0438\u0441\u0438|\u0423\u0447\u0451\u0442\u043D\u0430\u044F \u0437\u0430\u043F\u0438\u0441\u044C)[\s\u00A0]+$/i
 
 /** Rewrites UI copy that names this app ("Orca") to Orcastra; official service names stay. */
 export function brandForkUiCopy(text: string): string {

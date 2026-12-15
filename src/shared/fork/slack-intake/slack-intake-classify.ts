@@ -82,7 +82,7 @@ export function slackNameSlug(value: string, maxLength = 40): string {
   return (
     value
       .normalize('NFKD')
-      .replace(/[̀-ͯ]/g, '')
+      .replace(/[\u0300-\u036F]/g, '')
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
