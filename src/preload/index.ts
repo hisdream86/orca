@@ -105,6 +105,8 @@ import { e2eApi } from './api/diagnostics/e2e-bridge'
 import { mobileApi } from './api/mobile/mobile-bridge'
 import { agentStatusApi } from './api/agent-status/agent-status-bridge'
 import { speechApi } from './api/speech/speech-bridge'
+// fork(slack): exposes window.orcaFork for fork-only features.
+import './fork/slack/expose-fork-slack-api'
 
 installBrowserFindListener()
 

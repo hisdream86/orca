@@ -1,3 +1,7 @@
+// fork(slack): Slack thread form and row.
+import { SlackThreadReferenceForm } from '@/fork/slack/SlackThreadReferenceForm'
+import { renameSlackReference, SlackLinkedItemRow } from '@/fork/slack/SlackLinkedItemRow'
+import { isSlackReference } from '@/fork/slack/slack-workspace-actions'
 import { WorktreeLinkedItemRow } from './WorktreeLinkedItemRow'
 import { useTranslate } from '@/i18n/use-translate'
 import React, { useState } from 'react'
@@ -137,6 +141,8 @@ export function WorktreeLinkedItemsField({
         getScopeError={getScopeError}
         error={error}
       />
+      {/* fork(slack): paste-a-thread form. */}
+      <SlackThreadReferenceForm disabled={disabled} onAdd={add} />
       {items.length === 0 ? (
         <div className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
           <Link2 className="size-4 shrink-0" />
@@ -154,6 +160,19 @@ export function WorktreeLinkedItemsField({
               <div className="divide-y divide-border">
                 {group.items.map((item) => {
                   const key = getWorkspaceAttachmentKey(item)
+                  // fork(slack): Slack threads get a renameable row.
+                  if (isSlackReference(item)) {
+                    return (
+                      <SlackLinkedItemRow
+                        key={key}
+                        item={item}
+                        workspace={workspace}
+                        disabled={disabled}
+                        onRemove={() => remove(key)}
+                        onRename={(label) => onItemsChange(renameSlackReference(items, key, label))}
+                      />
+                    )
+                  }
                   return (
                     <WorktreeLinkedItemRow
                       key={key}

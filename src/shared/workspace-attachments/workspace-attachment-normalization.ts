@@ -1,3 +1,5 @@
+// fork(slack): fork-only reference providers.
+import { isForkAttachmentProvider } from '../fork/slack/fork-attachment-provider'
 import {
   normalizeWorkspaceAttachmentOrigins,
   mergeWorkspaceAttachmentOrigins
@@ -32,7 +34,8 @@ export function normalizeWorkspaceAttachment(value: unknown): WorkspaceAttachmen
     provider !== 'jira' &&
     provider !== 'bitbucket' &&
     provider !== 'azure-devops' &&
-    provider !== 'gitea'
+    provider !== 'gitea' &&
+    !isForkAttachmentProvider(provider) // fork(slack)
   ) {
     return null
   }
@@ -40,7 +43,10 @@ export function normalizeWorkspaceAttachment(value: unknown): WorkspaceAttachmen
   if (type !== 'issue' && type !== 'pr' && type !== 'mr') {
     return null
   }
-  if ((provider === 'linear' || provider === 'jira') && type !== 'issue') {
+  // fork(slack): fork providers are keyed by identifier, like Linear and Jira.
+  const identifierKeyed =
+    provider === 'linear' || provider === 'jira' || isForkAttachmentProvider(provider)
+  if (identifierKeyed && type !== 'issue') {
     return null
   }
   if (type === 'mr' && provider !== 'gitlab') {
@@ -51,7 +57,8 @@ export function normalizeWorkspaceAttachment(value: unknown): WorkspaceAttachmen
   }
   const identifier =
     nonEmpty(raw.identifier) ?? nonEmpty(raw.linearIdentifier) ?? nonEmpty(raw.jiraIdentifier)
-  if (raw.number === 0 && (!identifier || (provider !== 'linear' && provider !== 'jira'))) {
+  if (raw.number === 0 && (!identifier || !identifierKeyed)) {
+    // fork(slack)
     return null
   }
   if (raw.url !== undefined) {
@@ -105,7 +112,9 @@ function attachmentIdentity(item: WorkspaceAttachment): string {
   return JSON.stringify([
     item.provider,
     item.type,
-    item.provider === 'linear' || item.provider === 'jira'
+    item.provider === 'linear' ||
+    item.provider === 'jira' ||
+    isForkAttachmentProvider(item.provider) // fork(slack)
       ? (item.identifier ?? item.linearIdentifier ?? item.jiraIdentifier ?? item.number)
       : item.number
   ])

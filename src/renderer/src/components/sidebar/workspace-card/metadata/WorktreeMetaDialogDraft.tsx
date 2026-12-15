@@ -210,6 +210,8 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
           event.preventDefault()
           if (focusField === 'displayName') {
             displayNameInputRef.current?.focus()
+          } else if (focusField === 'slack') {
+            // fork(slack): the Slack thread form focuses its own link field.
           } else if (focusField === 'issue' || focusField === 'pr' || focusField === 'links') {
             linkInputRef.current?.focus()
           } else {

@@ -1,3 +1,5 @@
+// fork(slack): Add Slack Thread… menu item.
+import { AddSlackThreadMenuItem } from '@/fork/slack/AddSlackThreadMenuItem'
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -197,6 +199,8 @@ export function WorktreeContextMenuPopup({
                 <Pencil className="size-3.5" />
                 {t('auto.components.sidebar.WorktreeContextMenu.editDetails', 'Edit Details…')}
               </DropdownMenuItem>
+              {/* fork(slack): Add Slack Thread… */}
+              <AddSlackThreadMenuItem worktree={worktree} disabled={isDeleting} />
               <DropdownMenuItem onSelect={handleTogglePin} disabled={isDeleting}>
                 {worktree.isPinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
                 {worktree.isPinned

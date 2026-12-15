@@ -42,6 +42,8 @@ import { ARTIFACT_COMMAND_SPECS } from './artifacts'
 import { SEARCH_COMMAND_SPECS } from './search'
 import { PROFILE_STATE_COMMAND_SPECS } from './profile-state'
 import { REFERENCE_COMMAND_SPECS } from './reference'
+// fork(slack): fork commands and flags on top of upstream's reference specs.
+import { withForkSlackReferenceSpecs } from '../fork/slack/slack-reference-specs'
 import { PORTS_COMMAND_SPECS } from './ports'
 import { PLUGIN_AUTHORING_COMMAND_SPECS, PLUGIN_RUNTIME_COMMAND_SPECS } from './plugin'
 import { PAIR_COMMAND_SPECS } from './pair'
@@ -53,7 +55,7 @@ import { WINDOW_COMMAND_SPECS } from './window'
 
 export const COMMAND_SPECS: CommandSpec[] = [
   ...CORE_COMMAND_SPECS,
-  ...REFERENCE_COMMAND_SPECS,
+  ...withForkSlackReferenceSpecs(REFERENCE_COMMAND_SPECS), // fork(slack)
   ...ARTIFACT_COMMAND_SPECS,
   ...ACCOUNT_COMMAND_SPECS,
   ...AUTH_COMMAND_SPECS,

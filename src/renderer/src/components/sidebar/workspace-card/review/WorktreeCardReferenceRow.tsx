@@ -1,3 +1,5 @@
+// fork(slack): Slack provider mark.
+import { SlackIcon } from '@/components/icons/SlackIcon'
 import type { MouseEvent, ReactNode } from 'react'
 import { Circle, GitMerge, GitPullRequest } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -24,7 +26,8 @@ const PROVIDER_MARKS: Partial<
 > = {
   GitHub: GitHubIcon,
   Linear: LinearIcon,
-  Jira: JiraIcon
+  Jira: JiraIcon,
+  Slack: SlackIcon // fork(slack)
 }
 
 function StateGlyph({

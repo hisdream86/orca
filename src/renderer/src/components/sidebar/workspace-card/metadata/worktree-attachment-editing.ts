@@ -1,3 +1,8 @@
+// fork(slack): Slack permalink parsing.
+import {
+  parseSlackThreadUrl,
+  slackThreadReference
+} from '../../../../../../shared/fork/slack/slack-thread-url'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { WorkspaceAttachmentMutation } from '../../../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { translate } from '@/i18n/i18n'
@@ -62,7 +67,8 @@ export function workspaceAttachmentProviderLabel(item: WorkspaceAttachment): str
     jira: 'Jira',
     bitbucket: 'Bitbucket',
     'azure-devops': 'Azure DevOps',
-    gitea: 'Gitea'
+    gitea: 'Gitea',
+    slack: 'Slack' // fork(slack)
   }
   return labels[item.provider]
 }
@@ -88,6 +94,10 @@ export function parseWorkspaceAttachmentInput(
   const jira = parseJiraIssueUrl(value)
   const linear = parseLinearIssueInput(value)
   if (/^https?:\/\//i.test(value)) {
+    // fork(slack): Slack permalinks become thread references.
+    if (parseSlackThreadUrl(value)) {
+      return slackThreadReference(value)
+    }
     if (github) {
       return { provider: 'github', type: github.type, number: github.number, url: value }
     }

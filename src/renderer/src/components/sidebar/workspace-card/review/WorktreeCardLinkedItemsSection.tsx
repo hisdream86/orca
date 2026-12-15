@@ -1,3 +1,5 @@
+// fork(slack): fork-only Slack thread row menu.
+import { slackRowActionsOverride } from '@/fork/slack/SlackReferenceRowActions'
 import React from 'react'
 import { GitPullRequest, Link2, ListTodo } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -185,6 +187,14 @@ export function WorktreeCardLinkedItemsSection({
                               )
                             : renderReviewActions?.(row)
                         }
+                        // fork(slack): Slack threads get their own row menu.
+                        {...slackRowActionsOverride({
+                          item,
+                          url,
+                          workspace,
+                          editable: Boolean(onManage),
+                          taskMenu
+                        })}
                       />
                       {live && 'baseRefName' in live && live.baseRefName ? (
                         <div className="pl-5 text-2xs text-muted-foreground">

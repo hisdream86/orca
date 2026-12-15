@@ -1,3 +1,5 @@
+// fork(slack): fork-only Slack app opening.
+import { openSlackThreadLinkFromClick } from '@/fork/slack/slack-thread-link-open'
 import { useState, type MouseEvent } from 'react'
 import type { LinkAction, LinkActionRequest } from '@/components/link-actions/link-action-request'
 import { handleNativeChatWebLink } from '@/components/native-chat/links/actions/native-chat-web-link-actions'
@@ -28,6 +30,10 @@ export function useWorkspaceReferenceLinkActions(
     }
   })
   const onOpenLink = (url: string, event: MouseEvent): void => {
+    // fork(slack): Slack threads open in the Slack app, not the Orca browser.
+    if (openSlackThreadLinkFromClick(url, workspaceId, event, holdOpenUntilRefocus)) {
+      return
+    }
     if (!workspaceId) {
       event.preventDefault()
       event.stopPropagation()
