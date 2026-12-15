@@ -12,11 +12,12 @@ that way:
 
 Read this whole file before changing code. Per-feature notes live in [`fork/features/`](fork/features/).
 
-| Feature                 | Marker           | Notes                                                  |
-| ----------------------- | ---------------- | ------------------------------------------------------ |
-| Slack thread references | `fork(slack)`    | [fork/features/slack.md](fork/features/slack.md)       |
-| Orcastra app identity   | `fork(branding)` | [fork/features/branding.md](fork/features/branding.md) |
-| Fork docs and tooling   | `fork(core)`     | This file; the seams are listed below                  |
+| Feature                 | Marker               | Notes                                                          |
+| ----------------------- | -------------------- | -------------------------------------------------------------- |
+| Slack thread references | `fork(slack)`        | [fork/features/slack.md](fork/features/slack.md)               |
+| Slack intake            | `fork(slack-intake)` | [fork/features/slack-intake.md](fork/features/slack-intake.md) |
+| Orcastra app identity   | `fork(branding)`     | [fork/features/branding.md](fork/features/branding.md)         |
+| Fork docs and tooling   | `fork(core)`         | This file; the seams are listed below                          |
 
 ## Rules
 

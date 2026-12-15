@@ -8,6 +8,8 @@ import { createWorkspaceCleanupRunnerGate } from '../workspaces/cleanup/workspac
 import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
 import { wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
 import { hasWslMoveJournalFiles } from '../startup/wsl-move-startup-probe'
+// fork(slack-intake): Slack intake poller.
+import { scheduleForkSlackIntakeStart } from '../fork/slack-intake/schedule-fork-slack-intake'
 
 const STAR_NAG_IPC_CHANNELS = [
   'star-nag:dismiss',
@@ -43,6 +45,7 @@ export function registerDeferredDesktopCoreServices(
       )
   })
   registerWorkspaceCleanupRunnerLoader(runtime, cleanupRunner.ensure)
+  scheduleForkSlackIntakeStart(runtime, providerMaintenanceReady, isQuitting) // fork(slack-intake)
 
   const ensureStarNag = memoizeSuccessfulLoad(() =>
     import('../star-nag/service').then(({ StarNagService }) => {

@@ -5,6 +5,8 @@ import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+// fork(slack-intake): Slack intake settings group.
+import { SlackIntakeSettingsGroup } from '@/fork/slack-intake/SlackIntakeSettingsGroup'
 
 export function AutomationsSettingsPane({
   settings,
@@ -117,6 +119,8 @@ export function AutomationsSettingsPane({
           </Button>
         </div>
       </SettingsGroup>
+      {/* fork(slack-intake): Slack mentions -> workspaces. */}
+      <SlackIntakeSettingsGroup />
     </div>
   )
 }
