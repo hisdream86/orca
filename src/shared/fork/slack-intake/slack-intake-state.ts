@@ -20,6 +20,8 @@ export type SlackIntakeOutcome = {
   detail: string
   workspaceId?: string
   workspaceName?: string
+  /** How the new workspace's setup went (finished, failed with its exit code, skipped and why). */
+  setup?: string
 }
 
 export type SlackIntakeState = {

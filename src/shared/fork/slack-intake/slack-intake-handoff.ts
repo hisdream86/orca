@@ -28,6 +28,16 @@ export type LinkedWorkspace = {
   agents: { terminal: string; live: boolean; agent: TuiAgent | null }[]
 }
 
+/** Setup as the create left it: running in a terminal to wait on, or settled without one. */
+export type SlackIntakeSetupStart =
+  | { state: 'running'; terminal: string }
+  | { state: 'none' }
+  | { state: 'untracked' }
+  | { state: 'skipped'; reason: string }
+  | { state: 'failed'; reason: string }
+
+export type SlackIntakeSetupResult = { exitCode: number | null; timedOut?: boolean }
+
 /** What the hand-off needs from the Orca runtime; the main process adapts OrcaRuntimeService to it. */
 export type SlackIntakeWorkspacePort = {
   listProjects: () => Promise<SlackIntakeProject[]>
@@ -37,7 +47,11 @@ export type SlackIntakeWorkspacePort = {
   findLinkedWorkspaces: (url: string) => Promise<LinkedWorkspace[]>
   /** False when the terminal is not at the agent's composer (busy, exited or a shell). */
   sendToAgent: (terminal: string, agent: TuiAgent, text: string) => Promise<boolean>
-  launchAgent: (workspace: LinkedWorkspace, agent: TuiAgent, prompt: string) => Promise<void>
+  launchAgent: (
+    workspace: Pick<LinkedWorkspace, 'id' | 'name'>,
+    agent: TuiAgent,
+    prompt: string
+  ) => Promise<void>
   /** Adds the attachment unless an equal reference is linked; true when it was added. */
   linkReference: (workspace: LinkedWorkspace, item: WorkspaceAttachment) => Promise<boolean>
   createWorkspace: (input: {
@@ -47,8 +61,43 @@ export type SlackIntakeWorkspacePort = {
     linkedItems: WorkspaceAttachment[]
     linkedPR: number | null
     agent: TuiAgent
-    prompt: string
-  }) => Promise<{ id: string; name: string }>
+  }) => Promise<{ id: string; name: string; setup: SlackIntakeSetupStart }>
+  /** Resolves when the setup terminal reports its exit status (or the wait times out). */
+  waitForSetup: (terminal: string) => Promise<SlackIntakeSetupResult>
+}
+
+/** Waits for setup like a normal create's agent would; null when there was nothing to report. */
+async function settleSetup(
+  port: SlackIntakeWorkspacePort,
+  setup: SlackIntakeSetupStart
+): Promise<string | null> {
+  switch (setup.state) {
+    case 'none':
+      return null
+    case 'untracked':
+      return 'setup is running in the background'
+    case 'skipped':
+      return `setup skipped: ${setup.reason}`
+    case 'failed':
+      return `setup failed to start: ${setup.reason}`
+    case 'running': {
+      let result: SlackIntakeSetupResult
+      try {
+        result = await port.waitForSetup(setup.terminal)
+      } catch (error) {
+        return `setup status unknown: ${error instanceof Error ? error.message : String(error)}`
+      }
+      if (result.timedOut) {
+        return 'setup still running; agent started anyway'
+      }
+      if (result.exitCode === 0) {
+        return 'setup finished'
+      }
+      return result.exitCode === null
+        ? 'setup failed: it ended without an exit status'
+        : `setup failed (exit ${result.exitCode})`
+    }
+  }
 }
 
 export type SlackHandOffInput = {
@@ -174,14 +223,17 @@ export async function handOffSlackMention(input: SlackHandOffInput): Promise<Sla
         ? [prAttachment(kind.pr.url, kind.pr.number), threadItem]
         : [threadItem],
     linkedPR: kind.kind === 'pr-review' ? kind.pr.number : null,
-    agent: settings.agent,
-    prompt: fullPrompt()
+    agent: settings.agent
   })
+  // The agent starts once setup has finished, even when it failed; the workspace is kept either way.
+  const setup = await settleSetup(port, created.setup)
+  await port.launchAgent(created, settings.agent, fullPrompt())
   return {
     ...base,
     action: 'created',
-    detail: `created ${created.name} in ${project.displayName}`,
+    detail: `created ${created.name} in ${project.displayName}${setup ? `; ${setup}` : ''}`,
     workspaceId: created.id,
-    workspaceName: created.name
+    workspaceName: created.name,
+    ...(setup ? { setup } : {})
   }
 }
