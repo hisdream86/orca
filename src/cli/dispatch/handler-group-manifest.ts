@@ -12,6 +12,8 @@ import { HOST_HANDLER_GROUPS } from '../hosts/host-handler-groups'
 import { WORKTREE_HANDLER_GROUPS } from '../workspaces/worktree-handler-groups'
 // fork(slack-intake): `orca slack-intake` commands.
 import { FORK_SLACK_INTAKE_HANDLER_GROUP } from '../fork/slack-intake/slack-intake-handler-group'
+// fork(coder-tunnel): `orca coder-tunnel` commands.
+import { FORK_CODER_TUNNEL_HANDLER_GROUP } from '../fork/coder-tunnel/coder-tunnel-handler-group'
 
 export type HandlerGroup = {
   name: string
@@ -25,6 +27,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   LINEAR_HANDLER_GROUP,
   REFERENCE_HANDLER_GROUP,
   FORK_SLACK_INTAKE_HANDLER_GROUP, // fork(slack-intake)
+  FORK_CODER_TUNNEL_HANDLER_GROUP, // fork(coder-tunnel)
   {
     name: 'core',
     keys: ['claude-teams', 'open', 'serve', 'status'],

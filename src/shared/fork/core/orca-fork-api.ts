@@ -1,8 +1,10 @@
 import type { ForkSlackApi } from '../slack/slack-fork-api'
+import type { ForkCoderTunnelApi } from '../coder-tunnel/coder-tunnel-fork-api'
 
 /** What the fork's preload exposes as `window.orcaFork`, beside upstream's `window.api`: one key per feature. */
 export type OrcaForkApi = {
   slack: ForkSlackApi
+  coderTunnel: ForkCoderTunnelApi
 }
 
 declare global {
