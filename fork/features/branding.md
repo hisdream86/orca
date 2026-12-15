@@ -17,8 +17,9 @@ no `--user-data-dir` flag, and the official updater can never replace it.
 | CLI on PATH (macOS)    | `/usr/local/bin/orca`                | `/usr/local/bin/orcastra`                                               |
 | URL scheme             | `orca://`                            | `orcastra://`                                                           |
 | dmg artifact           | `orca-macos-<arch>.dmg`              | `orcastra-macos-<arch>.dmg`                                             |
-
-The icon is unchanged for now.
+| App and Dock icon      | Black tile, white Orca mark          | Same mark on a violet tile with an amber badge (top left)               |
+| Menu bar icon          | Orca mark template                   | Same template with a small dot at the top right                         |
+| UI copy                | "Orca"                               | "Orcastra" where it names this app; official services keep their names  |
 
 ### Decisions
 
@@ -39,15 +40,56 @@ The icon is unchanged for now.
 - **URL scheme.** Orcastra registers only `orcastra://` (Info.plist on macOS, the registry on
   Windows). Incoming `orcastra://…` links are rewritten to `orca://…` before upstream's parsers
   see them, so every link kind keeps working with the new scheme.
-  - Links Orcastra **generates** (pairing codes, bot and skill shares, plugin install links) still
-    read `orca://`. Clicked, they open the official Orca when it is installed; pasted into
-    Orcastra they work.
+  - Orcastra **builds** no `orca://` link that is meant to open this app. Every `orca://` string it
+    builds is one of these, and stays `orca://` on purpose:
+    - **Pairing codes** (`orca://pair?code=…`, `encodePairingOffer`). They are a credential payload,
+      scanned or pasted, never clicked. The official **Orca Mobile** app, the official CLI and
+      both desktops parse only `orca://pair`. `orcastra://pair` would break phone pairing.
+    - **Internal handoffs** (`DeepLinkState.drainArguments`, the macOS sidecar handoff). These
+      pass pending links to another Orcastra process as argv, which upstream's parsers read.
+  - Bot "Open in Orca" posts, skill and bot share pages, connector "Open Orca" return trips and
+    `https://orca.dev/plugins/…` pages are built by **Orca Cloud / orca.dev**, not by the app.
+    They say `orca://`, so clicking one opens the official Orca when it is installed. Pasted into
+    Orcastra ("From a link", the plugin link field), they work.
 - **Keychain.** Electron names the safeStorage Keychain item after package.json `name`, which stays
   `orca`, so Orcastra uses the same `orca Safe Storage` key as the official app. That is
   deliberate: a copied profile and the shared `~/.orca` credential files still decrypt. macOS asks
   once whether Orcastra may use that key.
 - **App name.** `app.setName('Orcastra')` runs after ready only (upstream's identity seam); the
   pre-ready name, and so the Keychain item and Electron's default paths, is untouched.
+- **UI copy.** One i18next post-processor (`forkBrandingPostProcessor`), registered in
+  `createOrcaI18n`, brands every string that main and the renderer translate: `translate()`,
+  `translateMain()`, `<Trans>` and `useTranslation`. It works in every language, and with English
+  inline fallbacks, without touching `en.json` or any other upstream catalog.
+  - It replaces the standalone word `Orca`. `Orca's`, `non-Orca` and `Orca-managed` are branded,
+    and so is `Orca` next to CJK text (`Orca를`).
+  - Official names are left alone: Orca Cloud, Relay, Mobile, Bots, Space and IDE, the Orca
+    account (`Orca 계정`, `Orca-Konto`, `compte Orca` and the other catalog languages), the Orca
+    Dark and Orca Light themes, and the nested Computer Use, Menu Bar and Agents apps.
+  - Paths, handles and links are left alone too: `@Orca`, `Orca.app`, `~/Orca/`, `orca://`,
+    `orca.dev`, and lowercase `orca` (the CLI command).
+  - Interpolated values (repo names, paths, error text) pass through verbatim. A repo named
+    "Orca" stays "Orca".
+  - Plugin language packs pass through the same post-processor, so they are branded too.
+  - It is off under Vitest (`process.env.VITEST`), so upstream's tests keep asserting upstream's
+    "Orca" copy and never conflict on a sync. `fork-ui-copy.test.ts` turns it on with
+    `setForkUiBrandingEnabled(true)`.
+  - The few hardcoded names outside i18n are thin seams: the main window title, the tray tooltip
+    and the "still running in the tray" notification title.
+- **Icon.** `config/fork/branding/icon/generate-orcastra-icons.mjs` derives every icon from
+  upstream's compiled `resources/build/icon.icns` and its tray templates. It keeps Orca's mark and
+  look, recolors the tile violet and adds an amber badge. For the menu bar template it adds a
+  small dot at the top right. Its output, committed under `resources/fork/branding/`:
+  - `orcastra.icns`: the bundle icon (Dock, Finder, About), set through `mac.icon` in the build
+    overlay.
+  - `orcastra-256.png`: the runtime "Classic" icon (window and Dock tile, the Settings preview),
+    in place of `resources/icon.png`.
+  - `orcastra-1024.png`: a preview copy; it is not packaged.
+  - `orcastra-menu-barTemplate{,@2x}.png`: the macOS menu bar icon.
+
+  Rerun the generator when upstream changes its icon. It needs macOS (`iconutil`) and no
+  ImageMagick or Xcode. Upstream's alternate icons (Watercolor, Blue) and imported custom icons
+  are unchanged.
 
 ### What is separate and what is shared
 
@@ -90,12 +132,15 @@ using it in place with `open -n dist/mac-arm64/Orcastra.app --args --user-data-d
 
 ## Layout
 
-| Layer  | Path                                                 | Contents                                                                   |
-| ------ | ---------------------------------------------------- | -------------------------------------------------------------------------- |
-| shared | `src/shared/fork/branding/branding.ts`               | Name, app id, userData folder, CLI name, URL scheme, `toUpstreamOrcaUrl()` |
-| main   | `src/main/fork/branding/fork-branding-startup.ts`    | Pins userData to `orcastra`; rewrites `orcastra://` in argv and `open-url` |
-| main   | `src/main/fork/branding/fork-updater-setup.ts`       | `ForkUpdaterSetup`: the disabled updater                                   |
-| build  | `config/fork/branding/electron-builder-branding.cjs` | appId, productName, protocol, `publish: null`, dmg name                    |
+| Layer  | Path                                                    | Contents                                                                   |
+| ------ | ------------------------------------------------------- | -------------------------------------------------------------------------- |
+| shared | `src/shared/fork/branding/branding.ts`                  | Name, app id, userData folder, CLI name, URL scheme, `toUpstreamOrcaUrl()` |
+| main   | `src/main/fork/branding/fork-branding-startup.ts`       | Pins userData to `orcastra`; rewrites `orcastra://` in argv and `open-url` |
+| main   | `src/main/fork/branding/fork-updater-setup.ts`          | `ForkUpdaterSetup`: the disabled updater                                   |
+| shared | `src/shared/fork/branding/fork-ui-copy.ts`              | `brandForkUiCopy()` and the i18next post-processor for UI copy             |
+| build  | `config/fork/branding/electron-builder-branding.cjs`    | appId, productName, protocol, `publish: null`, dmg name, icon              |
+| build  | `config/fork/branding/icon/generate-orcastra-icons.mjs` | Generates the icons below from upstream's icon                             |
+| assets | `resources/fork/branding/`                              | `orcastra.icns`, `orcastra-256.png`, `orcastra-1024.png`, tray templates   |
 
 `electron-builder-branding.cjs` repeats the constants of `branding.ts` (a `.cjs` build file cannot
 import TypeScript); change both together.
@@ -106,18 +151,27 @@ import TypeScript); change both together.
 git grep -n "fork(branding)" -- ':!fork/' ':!FORK.md' ':!src/**/fork/**' ':!config/fork/**'
 ```
 
-| Upstream file                                                 | What to re-apply                                                                                                                  |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `config/electron-builder.config.cjs`                          | Last line: `module.exports = require('./fork/branding/electron-builder-branding.cjs')(module.exports)`                            |
-| `resources/darwin/bin/orca`                                   | `ELECTRON="$CONTENTS/MacOS/Orcastra"`; the `orcastra` block before `SESSION_CLI=` that unsets `ORCA_*` from another app's session |
-| `src/main/startup/main-process-preflight.ts`                  | Call `applyForkBrandingStartup(isDev)` right after `configureDevUserDataPath(isDev)`                                              |
-| `src/main/startup/profile-startup/single-instance-lock.ts`    | `second-instance`: pass `argv.map(toUpstreamOrcaUrl)`                                                                             |
-| `src/main/startup/profile-startup/dev-instance-identity.ts`   | `BASE_APP_NAME = FORK_APP_NAME`, `BASE_APP_USER_MODEL_ID = FORK_APP_ID`                                                           |
-| `src/main/startup/open-routing/orca-protocol-registration.ts` | Windows registration uses `FORK_URL_SCHEME` instead of `'orca'` (2 places)                                                        |
-| `src/main/updater/updater-service.ts`                         | `const updater: UpdaterSetup = new ForkUpdaterSetup()`; `UpdaterSetup` becomes a type import                                      |
-| `src/cli/runtime/profile/metadata.ts`                         | `getPlatformUserDataPath`: `FORK_USER_DATA_DIR_NAME` instead of `'orca'` (3 platforms)                                            |
-| `src/main/cli/installation/cli-install-constants.ts`          | `DEFAULT_MAC_COMMAND_PATH` uses `FORK_CLI_COMMAND_NAME`                                                                           |
-| `src/main/cli/installation/cli-install-location.ts`           | `commandName`: `FORK_CLI_COMMAND_NAME` on macOS                                                                                   |
+| Upstream file                                                      | What to re-apply                                                                                                                  |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `config/electron-builder.config.cjs`                               | Last line: `module.exports = require('./fork/branding/electron-builder-branding.cjs')(module.exports)`                            |
+| `resources/darwin/bin/orca`                                        | `ELECTRON="$CONTENTS/MacOS/Orcastra"`; the `orcastra` block before `SESSION_CLI=` that unsets `ORCA_*` from another app's session |
+| `src/main/startup/main-process-preflight.ts`                       | Call `applyForkBrandingStartup(isDev)` right after `configureDevUserDataPath(isDev)`                                              |
+| `src/main/startup/profile-startup/single-instance-lock.ts`         | `second-instance`: pass `argv.map(toUpstreamOrcaUrl)`                                                                             |
+| `src/main/startup/profile-startup/dev-instance-identity.ts`        | `BASE_APP_NAME = FORK_APP_NAME`, `BASE_APP_USER_MODEL_ID = FORK_APP_ID`                                                           |
+| `src/main/startup/open-routing/orca-protocol-registration.ts`      | Windows registration uses `FORK_URL_SCHEME` instead of `'orca'` (2 places)                                                        |
+| `src/main/updater/updater-service.ts`                              | `const updater: UpdaterSetup = new ForkUpdaterSetup()`; `UpdaterSetup` becomes a type import                                      |
+| `src/cli/runtime/profile/metadata.ts`                              | `getPlatformUserDataPath`: `FORK_USER_DATA_DIR_NAME` instead of `'orca'` (3 platforms)                                            |
+| `src/main/cli/installation/cli-install-constants.ts`               | `DEFAULT_MAC_COMMAND_PATH` uses `FORK_CLI_COMMAND_NAME`                                                                           |
+| `src/main/cli/installation/cli-install-location.ts`                | `commandName`: `FORK_CLI_COMMAND_NAME` on macOS                                                                                   |
+| `src/shared/i18n/orca-i18n-instance.ts`                            | Import; `i18n.use(forkBrandingPostProcessor)` after the backend; `postProcess: [forkBrandingPostProcessor.name]` in init          |
+| `src/main/window/createMainWindow.ts`                              | Initial `title`: `FORK_APP_NAME` instead of `'Orca'`                                                                              |
+| `src/main/window/window-title-status.ts`                           | Main window base title: `FORK_APP_NAME` instead of `'Orca'` (2 places)                                                            |
+| `src/main/window/main-window/main-window-close-lifecycle.ts`       | Tray-minimize notification title: `FORK_APP_NAME`                                                                                 |
+| `src/main/tray/system-tray.ts`                                     | `baseTooltip()`: `FORK_APP_NAME` (production tooltip; the DEV tooltip stays)                                                      |
+| `src/main/tray/mac-menu-bar-image.ts`                              | Menu bar template imports point at `resources/fork/branding/orcastra-menu-barTemplate{,@2x}.png`                                  |
+| `src/main/window/desktop-integration/app-icon.ts`                  | `classicIcon` import points at `resources/fork/branding/orcastra-256.png`                                                         |
+| `src/main/window/desktop-integration/async-window-icon.ts`         | Same `classicIcon` import                                                                                                         |
+| `src/renderer/src/components/settings/appearance/app-icon-urls.ts` | `classicIconUrl` import points at `resources/fork/branding/orcastra-256.png`                                                      |
 
 `src/main/index.ts` and `main-process-preflight.ts` sit at the 300-line lint cap. Keep their seams
 to a call or an import; put logic in `fork-branding-startup.ts`.
@@ -128,15 +182,31 @@ check or download), override it in `ForkUpdaterSetup` too.
 ## Not covered yet
 
 - Linux and Windows CLI command names, and the Windows uninstaller's profile paths.
-- Links Orcastra generates still use `orca://` (see above).
+- Links built by Orca Cloud and orca.dev (and pairing codes) say `orca://`; see the URL scheme
+  decision above.
 - Nested helper apps (`Orca Agents.app`, `Orca Menu Bar.app`, `Orca Computer Use.app`) keep
   upstream's names and bundle ids.
 - `src/main/observability/logs-directory.ts` falls back to `~/Library/Application Support/Orca/logs`
   for Node hosts started without an app environment.
-- UI copy still says "Orca".
+- **Places that still say "Orca", and why:**
+  - Official services and products: Orca Cloud, Orca Relay, Orca Mobile, the Orca account, Orca
+    Bots, Orca Space, Orca IDE (the usage share card), and orca.dev and docs links. These are
+    the official services Orcastra connects to.
+  - Push notifications to the phone (`title: 'Orca'` in `src/main/runtime/push/`). The official
+    Orca Mobile app shows them.
+  - Text for agents and tools, not for people: bot preambles, bundled skills, hook config markers
+    (`managed by Orca`), agent client info (`clientInfo.title: 'Orca'`), `TERM_PROGRAM=Orca`.
+    These are protocol or prompt text, and the skills still say `orca` for the CLI.
+  - Copy built outside i18n: hardcoded error and status strings in main (`Error(...)`, the Codex
+    hook status), CLI output (`src/cli`, `englishTranslate`), and values interpolated into a
+    translation, which pass through verbatim by design.
+  - The Orca Dark and Orca Light theme names, upstream's Watercolor and Blue Orca icons, the
+    `<title>` in `src/renderer/index.html` (main pins window titles, so it never shows), the DEV
+    tray tooltip, and the nested helper apps above.
 
 ## Tests
 
 ```sh
 pnpm test src/shared/fork/branding
+node config/fork/branding/icon/generate-orcastra-icons.mjs   # regenerate icons (macOS)
 ```

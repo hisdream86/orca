@@ -5,7 +5,8 @@ import {
 } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
 import { app, BrowserWindow, nativeImage } from 'electron'
-import classicIcon from '../../../../resources/icon.png?asset'
+// fork(branding): Orcastra's own tile is the packaged classic icon.
+import classicIcon from '../../../../resources/fork/branding/orcastra-256.png?asset'
 import classicDevIcon from '../../../../resources/icon-dev.png?asset'
 import classicDevMacIcon from '../../../../resources/icon-dev-mac.png?asset'
 import watercolorIcon from '../../../../resources/app-icons/orca-watercolor.png?asset'

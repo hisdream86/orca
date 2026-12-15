@@ -1,4 +1,5 @@
-import classicIconUrl from '../../../../../../resources/icon.png?url'
+// fork(branding): the Classic choice previews Orcastra's own tile.
+import classicIconUrl from '../../../../../../resources/fork/branding/orcastra-256.png?url'
 import watercolorIconUrl from '../../../assets/app-icons/orca-watercolor-preview.webp?url'
 import blueIconUrl from '../../../assets/app-icons/orca-blue-preview.webp?url'
 import {

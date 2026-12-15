@@ -1,6 +1,7 @@
 import { nativeImage, type NativeImage } from 'electron'
-import menuBarIconPath from '../../../resources/tray/orca-menu-barTemplate.png?asset&asarUnpack'
-import menuBarIconRetinaPath from '../../../resources/tray/orca-menu-barTemplate@2x.png?asset&asarUnpack'
+// fork(branding): badged template, so Orcastra's menu bar icon differs from the official Orca's.
+import menuBarIconPath from '../../../resources/fork/branding/orcastra-menu-barTemplate.png?asset&asarUnpack'
+import menuBarIconRetinaPath from '../../../resources/fork/branding/orcastra-menu-barTemplate@2x.png?asset&asarUnpack'
 import { stampTrayDevBadge } from './tray-dev-badge'
 
 export function createMacMenuBarImage(): NativeImage | null {
