@@ -7,25 +7,26 @@ const HOST_NOTE =
 export const FORK_SLACK_INTAKE_SPECS: CommandSpec[] = [
   {
     path: ['slack-intake', 'status'],
-    summary: 'Show Slack intake settings, poller state and what was done with recent mentions',
+    summary: 'Show Slack intake settings, poller state and which bot chat recent messages went to',
     usage: 'orca slack-intake status [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [HOST_NOTE]
   },
   {
     path: ['slack-intake', 'enable'],
-    summary: 'Start turning Slack threads that mention you into Orca workspaces',
+    summary: 'Start handing new Slack messages for you to an Orca bot',
     usage: 'orca slack-intake enable [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
       HOST_NOTE,
       'Needs a Slack user token first: orca slack-intake token set.',
-      'The first poll starts from now; older mentions are not replayed.'
+      'The first poll starts from now; older messages are not replayed.',
+      'Each new mention, reply in a thread you took part in, and DM goes to the hand-off bot (default Taskcatcher) on this runtime, as `orca orchestration send --to bot:<name> --type handoff` would send it, one bot chat per Slack thread. The bot decides what to do.'
     ]
   },
   {
     path: ['slack-intake', 'disable'],
-    summary: 'Stop polling Slack for mentions',
+    summary: 'Stop polling Slack',
     usage: 'orca slack-intake disable [--json]',
     allowedFlags: [...GLOBAL_FLAGS]
   },
@@ -33,53 +34,27 @@ export const FORK_SLACK_INTAKE_SPECS: CommandSpec[] = [
     path: ['slack-intake', 'set'],
     summary: 'Change Slack intake options',
     usage:
-      'orca slack-intake set [--interval <seconds>] [--max-age <hours>] [--exclude <U…,U…>] [--default-project <project> | --clear-default-project] [--agent <agent>] [--json]',
-    allowedFlags: [
-      ...GLOBAL_FLAGS,
-      'interval',
-      'max-age',
-      'exclude',
-      'default-project',
-      'clear-default-project',
-      'agent'
-    ],
-    booleanFlags: ['clear-default-project'],
+      'orca slack-intake set [--bot <name>] [--kinds <mention,thread-reply,dm>] [--interval <seconds>] [--max-age <hours>] [--exclude <U…,U…>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'kinds', 'interval', 'max-age', 'exclude'],
     notes: [
-      '--exclude replaces the list of Slack user ids whose mentions are ignored (default U01U66ZPHFG, GitHub notifications); pass "" to clear it.',
-      'Projects are named by id, name or path, as in `orca repo list`.'
+      '--bot names the Orca bot on this runtime that gets each message (as `orca bot list` prints it; default Taskcatcher). If it does not exist, messages wait and are retried, then skipped after 5 failed attempts.',
+      '--kinds replaces which kinds are detected: mention, thread-reply, dm (default all three); pass "" to detect none.',
+      '--exclude replaces the list of Slack user ids whose messages are ignored (default U01U66ZPHFG, GitHub notifications); pass "" to clear it.'
     ],
     examples: [
-      'orca slack-intake set --interval 60 --max-age 24 --default-project api',
-      'orca slack-intake set --agent claude'
+      'orca slack-intake set --bot Taskcatcher --interval 60 --max-age 24',
+      'orca slack-intake set --kinds mention,dm'
     ]
   },
   {
-    path: ['slack-intake', 'map'],
-    summary: 'Create question workspaces from a Slack channel in this project',
-    usage: 'orca slack-intake map <channel> <project> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'channel', 'project'],
-    positionalArgs: ['channel', 'project'],
-    notes: [
-      'A channel is its id (C…) or name (#eng). PR reviews always use the project whose git remote is the PR repository.'
-    ],
-    examples: ["orca slack-intake map '#eng-api' api"]
-  },
-  {
-    path: ['slack-intake', 'unmap'],
-    summary: 'Remove a Slack channel’s project mapping',
-    usage: 'orca slack-intake unmap <channel> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'channel'],
-    positionalArgs: ['channel']
-  },
-  {
     path: ['slack-intake', 'token', 'set'],
-    summary: 'Save the Slack user token (xoxp-…) Slack intake reads mentions with, read from stdin',
+    summary: 'Save the Slack user token (xoxp-…) Slack intake reads Slack with, read from stdin',
     usage: 'orca slack-intake token set [--json] < token-file',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
       'Reads the token from stdin so it never lands in shell history or a process list.',
       'Verified with Slack auth.test, which also fills in your Slack user id; sealed with the host’s secret store and never written in plain text.',
-      'Needs the search:read and channels:history/groups:history/im:history/mpim:history scopes. Orca never posts or reacts in Slack.'
+      'Needs the search:read, channels:history, groups:history, im:history, mpim:history, im:read and mpim:read scopes. Orca never posts or reacts in Slack.'
     ],
     examples: ['printf %s "$SLACK_USER_TOKEN" | orca slack-intake token set']
   },
@@ -99,14 +74,11 @@ export const FORK_SLACK_INTAKE_SPECS: CommandSpec[] = [
 ]
 
 const FLAG_HELP: Record<string, string> = {
+  bot: '--bot <name>           Orca bot that gets each message (default Taskcatcher)',
+  kinds: '--kinds <list>         mention,thread-reply,dm (default all three)',
   interval: '--interval <seconds>   Seconds between polls (30-3600, default 60)',
-  'max-age': '--max-age <hours>      Never handle mentions older than this (default 24)',
-  exclude: '--exclude <U…,U…>      Slack user ids whose mentions are ignored',
-  'default-project': '--default-project <p>  Project for questions in unmapped channels',
-  'clear-default-project': '--clear-default-project  Skip questions in unmapped channels',
-  agent: '--agent <agent>        Agent started in new workspaces (default claude)',
-  channel: '--channel <channel>    Slack channel id (C…) or name',
-  project: '--project <project>    Project id, name or path'
+  'max-age': '--max-age <hours>      Never hand off messages older than this (default 24)',
+  exclude: '--exclude <U…,U…>      Slack user ids whose messages are ignored'
 }
 
 export function forkSlackIntakeFlagHelp(command: string, flag: string): string | undefined {
