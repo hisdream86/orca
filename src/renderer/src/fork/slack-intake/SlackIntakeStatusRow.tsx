@@ -9,7 +9,7 @@ function time(ms: number | null, never: string): string {
   return ms === null ? never : new Date(ms).toLocaleString(getIntlLocale())
 }
 
-/** Poller state, last error and the recent mentions with their outcomes. */
+/** Poller state, last error and the recent messages: their kind and the bot chat they went to, or why not. */
 export function SlackIntakeStatusRow({
   status,
   busy,
@@ -59,18 +59,17 @@ export function SlackIntakeStatusRow({
                 >
                   {outcome.action}
                 </span>
+                <span className="shrink-0 text-muted-foreground">{outcome.kind}</span>
                 <span className="min-w-0 flex-1 truncate text-muted-foreground">
                   {outcome.channelName ? `#${outcome.channelName}` : outcome.channelId}
                   {outcome.summary ? ` · ${outcome.summary}` : ''}
                 </span>
-                {outcome.threadUrl || outcome.permalink ? (
+                {outcome.permalink ? (
                   <Button
                     type="button"
                     variant="link"
                     size="xs"
-                    onClick={() =>
-                      void openSlackThreadLink(outcome.threadUrl ?? outcome.permalink ?? '')
-                    }
+                    onClick={() => void openSlackThreadLink(outcome.permalink ?? '')}
                   >
                     {text('openThread')}
                   </Button>

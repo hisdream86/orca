@@ -1,36 +1,44 @@
 import { jsonArray, jsonRecord } from './slack-intake-json'
+import { isSlackIntakeKind, type SlackIntakeKind } from './slack-intake-settings'
 
-/** Poller state in `<userData>/fork-slack-intake-state.json`: watermark, dedup ledger and recent outcomes. */
+/** Poller state in `<userData>/fork-slack-intake-state.json`: cursors, dedup ledger, thread chats and recent outcomes. */
 
-export type SlackIntakeAction = 'created' | 'delivered' | 'skipped' | 'failed'
+export type SlackIntakeAction = 'handed-off' | 'skipped' | 'failed'
 
 export type SlackIntakeOutcome = {
   /** `<channel>/<message ts>`. */
   key: string
   at: number
+  kind: SlackIntakeKind
   channelId: string
   channelName: string | null
   ts: string
+  threadTs: string
   author: string | null
   summary: string
   permalink: string | null
-  threadUrl: string | null
-  kind: 'pr-review' | 'question' | null
   action: SlackIntakeAction
+  /** `handed to <bot> chat <id>`, the skip reason, or the error. */
   detail: string
-  workspaceId?: string
-  workspaceName?: string
-  /** How the new workspace's setup went (finished, failed with its exit code, skipped and why). */
-  setup?: string
+  bot?: string
+  chatId?: string
 }
 
+export type SlackIntakeThreadChat = { chatId: string; at: number }
+
 export type SlackIntakeState = {
-  /** Newest handled message ts; the next window starts an overlap before it. */
+  /** Newest handled message ts; the mention search window starts an overlap before it. */
   watermarkTs: string | null
+  /** When intake first started; nothing older is ever handed off. */
+  startedTs: string | null
   /** Handled `<channel>/<ts>` -> when; pruned once older than the max age. */
   handled: Record<string, number>
   /** Failed hand-offs per key; retried each tick until the cap. */
   failures: Record<string, number>
+  /** Thread and DM sources (`thread:<channel>/<ts>`, `dm:<channel>`) -> ts read through with nothing left pending. */
+  sources: Record<string, string>
+  /** Slack thread (`<channel>/<thread ts>`, or `<channel>` for a DM's top level) -> the bot chat it goes to. */
+  threadChats: Record<string, SlackIntakeThreadChat>
   lastPollAt: number | null
   lastSuccessAt: number | null
   lastError: string | null
@@ -39,11 +47,17 @@ export type SlackIntakeState = {
 }
 
 export const SLACK_INTAKE_RECENT_LIMIT = 50
+/** A thread quiet this long starts a new bot chat; also bounds the map. */
+export const SLACK_INTAKE_THREAD_CHAT_TTL_MS = 30 * 24 * 3600 * 1000
+export const SLACK_INTAKE_THREAD_CHAT_LIMIT = 500
 
 export const EMPTY_SLACK_INTAKE_STATE: SlackIntakeState = {
   watermarkTs: null,
+  startedTs: null,
   handled: {},
   failures: {},
+  sources: {},
+  threadChats: {},
   lastPollAt: null,
   lastSuccessAt: null,
   lastError: null,
@@ -76,30 +90,48 @@ export function slackTsFromMillis(ms: number): string {
 }
 
 function numberRecord(value: unknown): Record<string, number> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return {}
-  }
   return Object.fromEntries(
-    Object.entries(value).filter(
+    Object.entries(jsonRecord(value)).filter(
       (entry): entry is [string, number] =>
         typeof entry[1] === 'number' && Number.isFinite(entry[1])
     )
   )
 }
 
+function tsRecord(value: unknown): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(jsonRecord(value)).filter((entry): entry is [string, string] =>
+      isSlackTs(entry[1])
+    )
+  )
+}
+
+function threadChatRecord(value: unknown): Record<string, SlackIntakeThreadChat> {
+  const chats: Record<string, SlackIntakeThreadChat> = {}
+  for (const [key, raw] of Object.entries(jsonRecord(value))) {
+    const entry = jsonRecord(raw)
+    if (typeof entry.chatId === 'string' && entry.chatId && typeof entry.at === 'number') {
+      chats[key] = { chatId: entry.chatId, at: entry.at }
+    }
+  }
+  return chats
+}
+
 function nullableNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-const ACTIONS: readonly unknown[] = ['created', 'delivered', 'skipped', 'failed']
+const ACTIONS: readonly unknown[] = ['handed-off', 'skipped', 'failed']
 
 function isOutcome(value: unknown): value is SlackIntakeOutcome {
   const entry = jsonRecord(value)
   return (
     typeof entry.key === 'string' &&
     typeof entry.at === 'number' &&
+    isSlackIntakeKind(entry.kind) &&
     typeof entry.channelId === 'string' &&
     typeof entry.ts === 'string' &&
+    typeof entry.threadTs === 'string' &&
     typeof entry.detail === 'string' &&
     ACTIONS.includes(entry.action)
   )
@@ -107,10 +139,15 @@ function isOutcome(value: unknown): value is SlackIntakeOutcome {
 
 export function normalizeSlackIntakeState(value: unknown): SlackIntakeState {
   const raw = jsonRecord(value)
+  const watermarkTs = isSlackTs(raw.watermarkTs) ? raw.watermarkTs : null
   return {
-    watermarkTs: isSlackTs(raw.watermarkTs) ? raw.watermarkTs : null,
+    watermarkTs,
+    // A state from before startedTs existed began no later than its watermark.
+    startedTs: isSlackTs(raw.startedTs) ? raw.startedTs : watermarkTs,
     handled: numberRecord(raw.handled),
     failures: numberRecord(raw.failures),
+    sources: tsRecord(raw.sources),
+    threadChats: threadChatRecord(raw.threadChats),
     lastPollAt: nullableNumber(raw.lastPollAt),
     lastSuccessAt: nullableNumber(raw.lastSuccessAt),
     lastError: typeof raw.lastError === 'string' ? raw.lastError : null,
@@ -123,7 +160,7 @@ export function withRecentOutcome(
   state: SlackIntakeState,
   outcome: SlackIntakeOutcome
 ): SlackIntakeState {
-  // A retried mention keeps one row: its latest outcome.
+  // A retried message keeps one row: its latest outcome.
   const rest = state.recent.filter((entry) => entry.key !== outcome.key)
   return { ...state, recent: [outcome, ...rest].slice(0, SLACK_INTAKE_RECENT_LIMIT) }
 }

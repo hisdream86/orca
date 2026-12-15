@@ -15,7 +15,7 @@ export type SlackIntakeStatus = {
   settings: SlackIntakeSettings
   token: SlackIntakeTokenStatus
   poller: SlackIntakePollerStatus
-  state: Omit<SlackIntakeState, 'handled' | 'failures'>
+  state: Omit<SlackIntakeState, 'handled' | 'failures' | 'sources' | 'threadChats'>
 }
 
 /** Operations behind the runtime RPC methods, so behind Settings and the CLI alike. */

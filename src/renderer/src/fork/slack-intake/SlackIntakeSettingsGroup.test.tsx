@@ -55,7 +55,7 @@ it('reads and writes Slack intake on the host picked in Settings, never this com
     runtimeEnvironments: [publicRuntimeEnvironment({ id: 'coder-pod', name: 'coder-pod' })]
   })
   renderGroup(POD)
-  const toggle = await screen.findByRole('switch', { name: 'Watch Slack mentions' })
+  const toggle = await screen.findByRole('switch', { name: 'Watch Slack' })
   fireEvent.click(toggle)
   fireEvent.change(screen.getByLabelText('Slack user token'), {
     target: { value: 'xoxp-secret' }

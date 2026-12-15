@@ -20,7 +20,7 @@ import { getSlackIntakeSearchEntry } from './slack-intake-search'
 import { useSlackIntakeText } from './slack-intake-text'
 import { isSlackIntakeMissingOnHost, slackIntakeHostClient } from './slack-intake-host-client'
 import { useSlackIntakeHostScope } from './slack-intake-host-scope'
-import { SlackIntakeProjectsRow } from './SlackIntakeProjectsRow'
+import { SlackIntakeHandoffRow } from './SlackIntakeHandoffRow'
 import { SlackIntakeStatusRow } from './SlackIntakeStatusRow'
 
 type Entry = ReturnType<typeof getSlackIntakeSearchEntry>
@@ -28,16 +28,14 @@ type Entry = ReturnType<typeof getSlackIntakeSearchEntry>
 type Drafts = {
   interval: string
   maxAge: string
-  defaultProject: string
-  agent: string
+  bot: string
   exclude: string
 }
 
 const EMPTY_DRAFTS: Drafts = {
   interval: '',
   maxAge: '',
-  defaultProject: '',
-  agent: '',
+  bot: '',
   exclude: ''
 }
 
@@ -45,8 +43,7 @@ function draftsOf(status: SlackIntakeStatus): Drafts {
   return {
     interval: String(status.settings.pollIntervalSeconds),
     maxAge: String(status.settings.maxAgeHours),
-    defaultProject: status.settings.defaultProject ?? '',
-    agent: status.settings.agent,
+    bot: status.settings.handoffBot,
     exclude: status.settings.excludeUserIds.join(', ')
   }
 }
@@ -287,25 +284,22 @@ function SlackIntakeHostGroup({
             </form>
           }
         />
-        <SlackIntakeProjectsRow
+        <SlackIntakeHandoffRow
           settings={settings}
           busy={busy}
-          defaultProject={drafts.defaultProject}
-          onDefaultProjectChange={(value) =>
-            setDrafts((current) => ({ ...current, defaultProject: value }))
-          }
+          bot={drafts.bot}
+          onBotChange={(value) => setDrafts((current) => ({ ...current, bot: value }))}
           configure={configure}
         />
         <SettingsRow
-          label={text('agent')}
-          description={text('agentDescription')}
+          label={text('exclusions')}
+          description={text('exclusionsDescription')}
           control={
             <form
               className="flex items-center gap-2"
               onSubmit={(event) => {
                 event.preventDefault()
                 configure({
-                  agent: drafts.agent.trim(),
                   excludeUserIds: drafts.exclude
                     .split(',')
                     .map((id) => id.trim())
@@ -313,14 +307,6 @@ function SlackIntakeHostGroup({
                 })
               }}
             >
-              <Input
-                value={drafts.agent}
-                onChange={draft('agent')}
-                aria-label={text('agentLabel')}
-                variant="code"
-                density="compact"
-                className="w-24"
-              />
               <Input
                 value={drafts.exclude}
                 onChange={draft('exclude')}

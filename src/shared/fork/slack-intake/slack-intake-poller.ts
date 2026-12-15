@@ -1,42 +1,32 @@
 import type { SlackIntakeSettings } from './slack-intake-settings'
+import type { SlackIntakeDetectInput } from './slack-intake-detect'
+import {
+  slackMessageKey,
+  slackThreadGroupKey,
+  type SlackIntakeDetection,
+  type SlackIntakeMessage
+} from './slack-intake-message'
+import { slackMessageSummary } from './slack-intake-format'
 import {
   compareSlackTs,
   slackTsFromMillis,
   slackTsSeconds,
+  SLACK_INTAKE_THREAD_CHAT_LIMIT,
+  SLACK_INTAKE_THREAD_CHAT_TTL_MS,
   withRecentOutcome,
   type SlackIntakeOutcome,
   type SlackIntakeState
 } from './slack-intake-state'
 
-/** One `search.messages` hit, already reduced to what the poller needs. */
-export type SlackMention = {
-  channelId: string
-  channelName: string | null
-  ts: string
-  /** The thread root's ts (the message's own ts when it starts the thread). */
-  threadTs: string
-  userId: string | null
-  userName: string | null
-  isBot: boolean
-  text: string
-  permalink: string | null
-}
-
-export type SlackHandOffResult = Omit<
-  SlackIntakeOutcome,
-  'key' | 'at' | 'channelId' | 'channelName' | 'ts' | 'author' | 'permalink'
-> & { action: 'created' | 'delivered' | 'skipped' }
+/** What a hand-off did: the bot and the chat it now lives in (null when the chat could not be named). */
+export type SlackHandOffResult = { bot: string; chatId: string | null; detail: string }
 
 export const SLACK_INTAKE_OVERLAP_SECONDS = 10 * 60
 export const SLACK_INTAKE_MAX_HAND_OFFS_PER_TICK = 5
 /** A hand-off that keeps failing is recorded as skipped after this many ticks, so it cannot wedge the queue. */
 export const SLACK_INTAKE_MAX_ATTEMPTS = 5
 
-export function slackMentionKey(mention: Pick<SlackMention, 'channelId' | 'ts'>): string {
-  return `${mention.channelId}/${mention.ts}`
-}
-
-/** Earliest message ts (seconds) this tick reads: an overlap before the watermark, never past the max age. */
+/** Earliest message ts (seconds) the mention search reads: an overlap before the watermark, never past the max age. */
 export function slackIntakeWindowStart(
   watermarkTs: string,
   nowMs: number,
@@ -48,24 +38,27 @@ export function slackIntakeWindowStart(
   )
 }
 
-/** Why a mention is passed over without a hand-off, or null to hand it off. */
-export function slackMentionSkipReason(
-  mention: SlackMention,
+/** Why a message is passed over silently, or null to hand it off. */
+export function slackMessageSkipReason(
+  message: SlackIntakeMessage,
   settings: Pick<SlackIntakeSettings, 'ownerUserId' | 'excludeUserIds'>
 ): string | null {
-  if (mention.isBot) {
+  if (message.isBot) {
     return 'bot message'
   }
-  if (!mention.userId) {
+  if (!message.userId) {
     return 'no author'
   }
-  if (mention.userId === settings.ownerUserId) {
+  if (message.userId === settings.ownerUserId) {
     return 'own message'
   }
-  if (settings.excludeUserIds.includes(mention.userId)) {
+  if (settings.excludeUserIds.includes(message.userId)) {
     return 'excluded user'
   }
-  if (!settings.ownerUserId || !mention.text.includes(`<@${settings.ownerUserId}>`)) {
+  if (
+    message.kind === 'mention' &&
+    (!settings.ownerUserId || !message.text.includes(`<@${settings.ownerUserId}>`))
+  ) {
     return 'does not mention the owner'
   }
   return null
@@ -75,10 +68,11 @@ export type SlackIntakeTickDeps = {
   settings: SlackIntakeSettings
   state: SlackIntakeState
   nowMs: number
-  /** Mentions of the owner at or after `oldestSeconds`, any order. */
-  searchMentions: (oldestSeconds: number) => Promise<SlackMention[]>
-  /** Resolves with what was done; rejects when the hand-off failed and must be retried. */
-  handOff: (mention: SlackMention) => Promise<SlackHandOffResult>
+  /** Every kind the settings turn on; read errors other than a rate limit come back as problems. */
+  detect: (input: SlackIntakeDetectInput) => Promise<SlackIntakeDetection>
+  /** Resolves with what was done; rejects when the hand-off failed and must be retried.
+   *  `chatId` is the bot chat this Slack thread went to before, if any. */
+  handOff: (message: SlackIntakeMessage, chatId: string | null) => Promise<SlackHandOffResult>
   /** Persist after each hand-off so a crash mid-tick never repeats one. */
   save?: (state: SlackIntakeState) => Promise<void>
   /** Errors (such as a rate limit) that end the tick without counting as a failed attempt. */
@@ -96,7 +90,19 @@ function errorText(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 500)
 }
 
-/** One poll. Search errors propagate (the caller records and backs off); hand-off errors stop the tick. */
+function pruneThreadChats(
+  chats: SlackIntakeState['threadChats'],
+  nowMs: number
+): SlackIntakeState['threadChats'] {
+  return Object.fromEntries(
+    Object.entries(chats)
+      .filter(([, chat]) => chat.at >= nowMs - SLACK_INTAKE_THREAD_CHAT_TTL_MS)
+      .sort(([, left], [, right]) => right.at - left.at)
+      .slice(0, SLACK_INTAKE_THREAD_CHAT_LIMIT)
+  )
+}
+
+/** One poll. Detection errors propagate (the caller records and backs off); hand-off errors stop the tick. */
 export async function runSlackIntakeTick(
   deps: SlackIntakeTickDeps
 ): Promise<SlackIntakeTickResult> {
@@ -104,71 +110,99 @@ export async function runSlackIntakeTick(
   let state: SlackIntakeState = { ...deps.state, lastPollAt: nowMs }
   if (!state.watermarkTs) {
     // First start: begin from now rather than replaying the past day.
+    const now = slackTsFromMillis(nowMs)
     state = {
       ...state,
-      watermarkTs: slackTsFromMillis(nowMs),
+      watermarkTs: now,
+      startedTs: now,
       lastSuccessAt: nowMs,
       lastError: null
     }
     await deps.save?.(state)
     return { state, handedOff: 0, failure: null }
   }
-  const oldest = slackIntakeWindowStart(state.watermarkTs, nowMs, settings.maxAgeHours)
-  const mentions = (await deps.searchMentions(oldest))
-    .filter((mention) => slackTsSeconds(mention.ts) >= oldest)
+  const floorSeconds = Math.max(
+    Math.floor(nowMs / 1000) - settings.maxAgeHours * 3600,
+    slackTsSeconds(state.startedTs ?? state.watermarkTs)
+  )
+  const floorTs = `${floorSeconds}.000000`
+  const detection = await deps.detect({
+    settings,
+    nowMs,
+    mentionOldestSeconds: slackIntakeWindowStart(state.watermarkTs, nowMs, settings.maxAgeHours),
+    floorTs,
+    sources: state.sources
+  })
+  const messages = detection.messages
+    .filter((message) => slackTsSeconds(message.ts) >= floorSeconds)
     .sort((left, right) => compareSlackTs(left.ts, right.ts))
 
-  const advance = (mention: SlackMention): void => {
-    const key = slackMentionKey(mention)
+  const advance = (message: SlackIntakeMessage): void => {
+    const key = slackMessageKey(message)
     const { [key]: _done, ...failures } = state.failures
     state = {
       ...state,
       handled: { ...state.handled, [key]: nowMs },
       failures,
       watermarkTs:
-        compareSlackTs(mention.ts, state.watermarkTs ?? mention.ts) > 0
-          ? mention.ts
+        compareSlackTs(message.ts, state.watermarkTs ?? message.ts) > 0
+          ? message.ts
           : state.watermarkTs
     }
   }
   const record = (
-    mention: SlackMention,
-    result: Omit<
-      SlackIntakeOutcome,
-      'key' | 'at' | 'channelId' | 'channelName' | 'ts' | 'author' | 'permalink'
-    >
+    message: SlackIntakeMessage,
+    result: Pick<SlackIntakeOutcome, 'action' | 'detail'> & Partial<SlackHandOffResult>
   ): void => {
-    state = withRecentOutcome(state, {
-      key: slackMentionKey(mention),
+    const outcome: SlackIntakeOutcome = {
+      key: slackMessageKey(message),
       at: nowMs,
-      channelId: mention.channelId,
-      channelName: mention.channelName,
-      ts: mention.ts,
-      author: mention.userName ?? mention.userId,
-      permalink: mention.permalink,
-      ...result
-    })
+      kind: message.kind,
+      channelId: message.channelId,
+      channelName: message.channelName,
+      ts: message.ts,
+      threadTs: message.threadTs,
+      author: message.userName ?? message.userId,
+      summary: slackMessageSummary(message.text),
+      permalink: message.permalink,
+      action: result.action,
+      detail: result.detail
+    }
+    if (result.bot) {
+      outcome.bot = result.bot
+    }
+    if (result.chatId) {
+      outcome.chatId = result.chatId
+    }
+    state = withRecentOutcome(state, outcome)
   }
 
   let handedOff = 0
   let failure: string | null = null
-  for (const mention of mentions) {
-    const key = slackMentionKey(mention)
+  for (const message of messages) {
+    const key = slackMessageKey(message)
     if (state.handled[key] !== undefined) {
       continue
     }
-    if (slackMentionSkipReason(mention, settings)) {
-      advance(mention)
+    if (slackMessageSkipReason(message, settings)) {
+      advance(message)
       continue
     }
     if (handedOff >= SLACK_INTAKE_MAX_HAND_OFFS_PER_TICK) {
       break
     }
     handedOff += 1
+    const group = slackThreadGroupKey(message)
     try {
-      const result = await deps.handOff(mention)
-      record(mention, result)
-      advance(mention)
+      const result = await deps.handOff(message, state.threadChats[group]?.chatId ?? null)
+      record(message, { ...result, action: 'handed-off' })
+      advance(message)
+      if (result.chatId) {
+        state = {
+          ...state,
+          threadChats: { ...state.threadChats, [group]: { chatId: result.chatId, at: nowMs } }
+        }
+      }
       await deps.save?.(state)
     } catch (error) {
       if (deps.isTransient?.(error)) {
@@ -177,28 +211,43 @@ export async function runSlackIntakeTick(
       }
       failure = errorText(error)
       const attempts = (state.failures[key] ?? 0) + 1
-      const base = { summary: '', threadUrl: null, kind: null } as const
       if (attempts >= SLACK_INTAKE_MAX_ATTEMPTS) {
-        record(mention, {
-          ...base,
+        record(message, {
           action: 'skipped',
           detail: `gave up after ${attempts} failed attempts: ${failure}`
         })
-        advance(mention)
+        advance(message)
       } else {
-        record(mention, { ...base, action: 'failed', detail: failure })
+        record(message, { action: 'failed', detail: failure })
         state = { ...state, failures: { ...state.failures, [key]: attempts } }
       }
-      // Stop here so the watermark never passes a mention that still has to be handed off.
+      // Stop here so the watermark never passes a message that still has to be handed off.
       break
     }
   }
 
+  // A source moves on only when nothing read from it is still waiting for a hand-off.
+  const pending = new Set(
+    messages
+      .filter((message) => state.handled[slackMessageKey(message)] === undefined)
+      .flatMap((message) => message.sources)
+  )
+  const sources = { ...state.sources }
+  for (const [source, readThrough] of Object.entries(detection.checked)) {
+    if (!pending.has(source)) {
+      sources[source] = readThrough
+    }
+  }
   const cutoff = nowMs - (settings.maxAgeHours * 3600 + SLACK_INTAKE_OVERLAP_SECONDS) * 1000
   state = {
     ...state,
     handled: Object.fromEntries(Object.entries(state.handled).filter(([, at]) => at >= cutoff)),
-    lastError: failure,
+    // An older cursor reads the same as none: both start at the floor.
+    sources: Object.fromEntries(
+      Object.entries(sources).filter(([, ts]) => slackTsSeconds(ts) >= floorSeconds)
+    ),
+    threadChats: pruneThreadChats(state.threadChats, nowMs),
+    lastError: failure ?? (detection.problems.join('; ') || null),
     ...(failure ? {} : { lastSuccessAt: nowMs })
   }
   await deps.save?.(state)

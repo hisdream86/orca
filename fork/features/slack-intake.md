@@ -5,56 +5,93 @@ references of [slack.md](slack.md).
 
 ## What it adds
 
-Orcastra watches Slack threads where the owner is @mentioned and turns each one into Orca work,
-inside the Orca runtime. It therefore runs in the desktop app, in an Electron `orca serve` and in a
-headless orcad `orca serve` alike.
+Orcastra watches Slack for new messages meant for the owner and hands each one to an Orca bot
+(**Taskcatcher** by default) on the same runtime. Slack intake only **detects**, deterministically
+and with no AI; the bot does all the judgment: whether to answer, which project, whether to make a
+workspace or start an agent. It runs inside the Orca runtime, so in the desktop app, an Electron
+`orca serve` and a headless orcad `orca serve` alike.
 
-- **Detect (no AI):** every 60 s the runtime calls Slack `search.messages` for `<@OWNER>` with the
-  owner's user token (xoxp).
-  - Window: from a 10-minute overlap before the newest handled message (the watermark), never older
-    than the max age (24 h). The first start begins from now.
-  - A ledger of handled `<channel>/<ts>` keys makes the overlap safe; oldest first; at most 5
-    hand-offs per tick.
-  - A failed hand-off stops the tick, so the watermark never passes it; it is retried next tick and
-    recorded as skipped after 5 failed attempts, so one broken mention cannot wedge the queue.
-  - The owner's own messages, bot messages and excluded users (default `U01U66ZPHFG`, GitHub
-    notifications) are passed over silently.
-  - The thread is read with `conversations.replies`.
-- **Classify (no AI):** a GitHub PR URL in the mention or the thread root is a PR review; anything
-  else is a question.
-- **Related work first:** a workspace that already links this Slack thread, or else the same PR,
-  gets the new mention.
-  - It is pasted into a running agent at its composer; otherwise an agent is launched there with the
-    full prompt.
-  - The thread is linked if it was missing.
-- **Otherwise a new workspace**, owner-owned, top level, never under a bot, on the runtime the
-  poller runs on:
-  - PR review: in the one project whose git remote is the PR repository (saved remote identity
-    first, then `git remote -v`), named `review <repo>#<n>`, linking the PR and the thread.
-  - Question: in the project mapped to the channel, else the default project, else skipped with the
-    reason recorded. Named `#<channel> · <summary>`, linking the thread.
-  - The thread link's label is `#<channel> · <short summary>`.
-  - Setup follows the project's own policy, as an unattended create (like an orchestration
-    worker's): `resolveUnattendedSetupLaunch` runs orca.yaml setup when the project runs setup by
-    default and the shared hook is already approved (or the setup is a local-only script). A policy
-    of "ask", or an unapproved orca.yaml, skips it, since nobody is there to answer.
-  - Setup runs in its own terminal (`awaitTerminalProvisioning`, `observeSetupCompletion`). The
-    agent is launched only after setup reports its exit status, as a normal create's agent waits for
-    setup. A setup still running after 30 minutes starts the agent anyway, so one slow setup cannot
-    stall the poller.
-  - When setup fails, the workspace is kept and the agent still starts. The mention's status
-    records how setup went (`setup` on the outcome, also in its detail): finished, failed with its
-    exit code, skipped and why, or failed to start.
-  - The agent (default `claude`) starts with the thread text and a read-only brief: no posting to
-    Slack or GitHub, no commits, no calls to real environments. It stays open for the owner.
+### Detect (no AI)
+
+Every 60 s the runtime reads Slack with the owner's user token (xoxp) and finds three kinds:
+
+- **mention**: `search.messages` for `<@OWNER>`, newest first, at most 3 pages of 100, from a
+  10-minute overlap before the watermark (the newest handled message).
+- **thread-reply**: new replies in threads the owner took part in (posted the root or any reply).
+  - Which threads: `search.messages` for `from:<@OWNER>` over the last 7 days (at most 2 pages,
+    so the owner's 200 newest messages) names each thread the owner posted in, from the
+    `thread_ts` in each hit's permalink. The 30 threads the owner posted in most recently are
+    watched. This search runs at most every 5 minutes.
+  - New replies: each tick reads 10 watched threads with `conversations.replies`, in rotation (30
+    threads: each is read every 3 ticks). A thread is read from where it was last read through,
+    less 60 s; a newly watched one from the owner's own newest message in it, so replies the owner
+    already answered are not handed off. The root itself is never a thread-reply.
+- **dm**: DMs and group DMs. `users.conversations` (types `im,mpim`, up to 1000, cached for 30
+  minutes) lists them. Each tick reads 10 with `conversations.history`: up to 5 the owner wrote in
+  recently (from the participation search), then the rest in rotation. Each is read from where it
+  was last read through, less 60 s, else from the floor below.
+
+Rules for all three:
+
+- **Floor:** nothing older than the max age (24 h), or than when intake first started, is handed
+  off. The first start begins from now.
+- **Dedupe:** per `<channel>/<ts>`, across kinds. A message found as several kinds is handed off
+  once, labelled mention, else dm, else thread-reply. A ledger of handled keys makes the overlaps
+  safe.
+- **Order:** oldest first, at most 5 hand-offs per tick.
+- **Failures:** a failed hand-off stops the tick, so nothing passes it. It is retried next tick and
+  recorded as skipped after 5 failed attempts, so one message cannot wedge the queue. A thread or
+  DM moves its read-through point only once nothing read from it still waits.
+- **Skipped silently:** the owner's own messages, bot messages and excluded users (default
+  `U01U66ZPHFG`, GitHub notifications), plus membership and channel-setting notices.
+- **Rate limits:** about 25 to 35 calls per tick at most (search is Tier 2, the rest Tier 3).
+  A 429 ends the tick and waits out `Retry-After`. Any other error reading one thread, DM or kind
+  skips it for this tick and shows in the status as the last error.
+
+Limits of the thread-reply approach, all deterministic:
+
+- A thread is watched only while the owner's post in it is among their 200 newest messages of the
+  last 7 days, and the thread among the 30 most recent. Older participation is not followed.
+- Search indexing lags a little, so a thread the owner just joined is picked up a few minutes
+  later. Its replies are still read from the owner's own post, so none are missed.
+- A reply can wait up to 3 ticks for its thread's turn in the rotation. DMs nobody wrote in
+  recently can wait one full rotation (for example 150 DMs: 15 ticks).
+- Replies inside DM threads are found only when the owner took part in that thread (history
+  returns top-level messages).
+
+### Hand off
+
+- **Path:** each message goes to the bot through the same runtime method that
+  `orca orchestration send --to bot:<name> --type handoff` calls: `orchestration.send`, dispatched
+  in process with the CLI's identity, as plugins call runtime methods. There is no CLI subprocess,
+  Orca Cloud or webhook. With no sending agent, the request is the owner's.
+- **Content:** the subject is `Slack <kind> in <channel>: <summary>`, which titles a new chat. The
+  body has `kind`, `channel` (id and name), `ts`, `thread_ts`, `permalink`, `author` and the text,
+  then the full thread (root first, as read with `conversations.replies`; long threads keep the
+  root and the newest replies).
+- **One bot chat per Slack thread.** The first message of a thread goes with `--chat new`; the chat
+  it lands in is remembered (`threadChats` in the state, `<channel>/<thread ts>`). Later messages in
+  that thread go to that chat. A DM's top-level messages count as one thread (keyed by the DM
+  channel); a thread inside a DM is its own. A thread quiet for 30 days starts a new chat. When the
+  remembered chat is gone (`bot_chat_not_found`), a new chat is started.
+- **No bot, or a failed send:** the message is not passed (see Failures above), so it waits until
+  the bot exists or the send works, then is skipped after 5 attempts.
+- Slack thread references (the [slack](slack.md) provider) are untouched; the bot can link a
+  thread to a workspace with them.
+
+### Safety, settings and status
+
 - **Safety:** never posts or reacts in Slack. The token is sealed with the host's secret store
   (`fork-slack-intake-token.json`, mode 0600), refused when the host cannot seal, and never logged or
-  returned. Slack 429s back off for `Retry-After`. One poller per profile: the process holding
-  `fork-slack-intake.lock` polls, the others stay idle.
+  returned. One poller per profile: the process holding `fork-slack-intake.lock` polls, the others
+  stay idle.
+- **Scopes:** `search:read`, `channels:history`, `groups:history`, `im:history`, `mpim:history`,
+  `im:read`, `mpim:read`.
 - **Settings and status:**
-  - Settings → Automations → **Slack intake**: on/off, token, interval and max age, default project
-    and channel → project map, agent and excluded users, then status with the last poll, last error
-    and recent mentions (what was done, with an Open thread link).
+  - Settings → Automations → **Slack intake**: on/off, token, interval and max age, hand-off bot,
+    the three kinds (each a switch, all on by default) and excluded users, then status with the
+    last poll, last error and recent messages (their kind and "handed to <bot> chat <id>", or why
+    not, with an Open thread link).
   - The group edits the host picked in the Settings host picker (badge "On <host>"): it calls the
     same `forkSlackIntake.*` runtime RPC as the CLI with `callRuntimeRpc(target, …)`, so a paired
     server's settings, token and poller are its own. A host whose runtime lacks the methods
@@ -64,32 +101,32 @@ headless orcad `orca serve` alike.
 
     ```sh
     printf %s "$SLACK_USER_TOKEN" | orca slack-intake token set   # verifies with auth.test, fills the owner id
-    orca slack-intake set --default-project api --interval 60 --max-age 24
-    orca slack-intake map '#eng-api' api
+    orca slack-intake set --bot Taskcatcher --kinds mention,thread-reply,dm --interval 60 --max-age 24
     orca slack-intake enable
     orca slack-intake status
     orca slack-intake poll
     ```
 
 - **Data**, all in the profile's userData: `fork-slack-intake-settings.json` (no secrets),
-  `fork-slack-intake-state.json` (watermark, ledger, recent outcomes),
-  `fork-slack-intake-token.json` (sealed), `fork-slack-intake.lock`.
+  `fork-slack-intake-state.json` (watermark, start, ledger, read-through points, thread chats,
+  recent outcomes), `fork-slack-intake-token.json` (sealed), `fork-slack-intake.lock`.
+- Settings from the earlier design (default project, channel map, agent) are dropped on read.
 
 ## Layout
 
-| Layer    | Directory                             | Contents                                                                                                       |
-| -------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| shared   | `src/shared/fork/slack-intake/`       | Settings, state, poller tick, classification and prompts, project matching, hand-off over a port, files, tests |
-| main     | `src/main/fork/slack-intake/`         | Slack Web API client, sealed token store, runtime adapter, service loop and lock, control, RPC methods         |
-| renderer | `src/renderer/src/fork/slack-intake/` | Settings group, host RPC client, host scope context, search entry, own string catalog (`locales/en.json`)      |
-| cli      | `src/cli/fork/slack-intake/`          | Specs, flag help, handlers and handler group for `orca slack-intake`                                           |
+| Layer    | Directory                             | Contents                                                                                                     |
+| -------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| shared   | `src/shared/fork/slack-intake/`       | Settings, state, messages and detection, poller tick, hand-off text and chat reuse over a port, files, tests |
+| main     | `src/main/fork/slack-intake/`         | Slack Web API client, sealed token store, bot port, service loop and lock, control, RPC methods              |
+| renderer | `src/renderer/src/fork/slack-intake/` | Settings group, host RPC client, host scope context, search entry, own string catalog (`locales/en.json`)    |
+| cli      | `src/cli/fork/slack-intake/`          | Specs, flag help, handlers and handler group for `orca slack-intake`                                         |
 
-The hand-off talks to the runtime only through `SlackIntakeWorkspacePort`
-(`slack-intake-handoff.ts`); `slack-intake-runtime-port.ts` adapts `OrcaRuntimeService` to it
-(`findWorkspaceReferences`, `createManagedWorktree`, `waitForSetupTerminalCompletion`,
-`resolveUnattendedSetupLaunch`, `launchAgentTerminal`,
-`deliverTerminalAgentLaunchPrompt`, `updateManagedWorktreeMeta`/`updateFolderWorkspace`). When
-upstream renames one of those, only the adapter changes.
+The hand-off reaches the runtime only through `SlackIntakeBotPort` (`slack-intake-handoff.ts`).
+`slack-intake-bot-port.ts` implements it with an `RpcDispatcher` over upstream's
+`DEFAULT_RPC_DISPATCH_CONFIG`, calling `orchestration.send` with the current
+`ORCHESTRATION_CONTRACT_VERSION`, and reads the chat from the receipt's `message.to_handle`
+(`orca_session_id:<id>`). When upstream changes that method or its receipt, only this adapter
+changes.
 
 ## Seams
 
@@ -123,12 +160,19 @@ git grep -n "fork(slack-intake)" -- ':!fork/' ':!FORK.md' ':!src/**/fork/**'
 ```sh
 pnpm test src/shared/fork/slack-intake/slack-intake.test.ts
 pnpm test src/renderer/src/fork/slack-intake/SlackIntakeSettingsGroup.test.tsx
+pnpm test src/main/fork/slack-intake/slack-intake-bot-port.test.ts
 ```
 
-They cover the poller window, watermark, dedup ledger, per-tick cap, stop-at-failure and give-up,
-exclusions and max age; classification; project matching; the related-workspace lookup and
-creation through a mocked port; the setup order (agent after setup, also when setup fails); and
-that the Settings group reads and writes only the picked host's runtime.
+They cover detection of each kind through a fake Slack API (mentions; thread replies only after
+the owner's post, never the root; DMs from their read-through points); dedupe across kinds (a
+mention that is also a reply in the owner's thread is handed off once); the bounded rotation; the
+poller's floor, per-tick cap, stop-at-failure and give-up, silent skips and read-through points;
+thread grouping (one chat per thread, a DM as one); the hand-off text, chat reuse and the
+new-chat fallback when a chat is gone; and that the Settings group reads and writes only the
+picked host's runtime. `slack-intake-bot-port.test.ts` sends through upstream's real
+`orchestration.send` on a test runtime with a bot: a new chat, the same chat again, `bot_not_found`,
+and a new chat when the remembered one is gone. It is what fails if a release sync changes the
+receipt or the refusal codes the hand-off reads.
 The census tests that the RPC and CLI seams must keep passing are
 `teammate-rules.test.ts`, `lazy-rpc-method-registry.test.ts` and
 `handler-group-manifest.test.ts`, plus `generate-rpc-params-catalog.mjs --check`.

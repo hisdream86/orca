@@ -1,6 +1,13 @@
-import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { jsonRecord } from './slack-intake-json'
+
+/** What the poller detects: @mentions of the owner, replies in threads the owner took part in, DMs. */
+export type SlackIntakeKind = 'mention' | 'thread-reply' | 'dm'
+
+export const SLACK_INTAKE_KINDS: readonly SlackIntakeKind[] = ['mention', 'thread-reply', 'dm']
+
+export function isSlackIntakeKind(value: unknown): value is SlackIntakeKind {
+  return SLACK_INTAKE_KINDS.some((kind) => kind === value)
+}
 
 /** Non-secret settings, stored in `<userData>/fork-slack-intake-settings.json`; the token is sealed apart. */
 export type SlackIntakeSettings = {
@@ -13,17 +20,17 @@ export type SlackIntakeSettings = {
   /** Mentions by these Slack users are never handled (default: the GitHub app's notifications). */
   excludeUserIds: string[]
   maxAgeHours: number
-  /** Slack channel id or name (`C…`, `eng`, `#eng`) -> project (id, name or path). */
-  channelProjects: Record<string, string>
-  /** Project for questions in channels without a mapping; null skips them. */
-  defaultProject: string | null
-  agent: TuiAgent
+  /** The Orca bot on this runtime each new message is handed to (`bot:<name>`). */
+  handoffBot: string
+  /** Kinds that are detected, in SLACK_INTAKE_KINDS order. */
+  kinds: SlackIntakeKind[]
 }
 
 export const SLACK_INTAKE_DEFAULT_EXCLUDED_USER = 'U01U66ZPHFG'
 export const SLACK_INTAKE_MIN_POLL_SECONDS = 30
 export const SLACK_INTAKE_MAX_POLL_SECONDS = 3600
 export const SLACK_INTAKE_MAX_AGE_HOURS_LIMIT = 24 * 7
+export const SLACK_INTAKE_DEFAULT_BOT = 'Taskcatcher'
 
 export const DEFAULT_SLACK_INTAKE_SETTINGS: SlackIntakeSettings = {
   enabled: false,
@@ -32,9 +39,8 @@ export const DEFAULT_SLACK_INTAKE_SETTINGS: SlackIntakeSettings = {
   pollIntervalSeconds: 60,
   excludeUserIds: [SLACK_INTAKE_DEFAULT_EXCLUDED_USER],
   maxAgeHours: 24,
-  channelProjects: {},
-  defaultProject: null,
-  agent: 'claude'
+  handoffBot: SLACK_INTAKE_DEFAULT_BOT,
+  kinds: [...SLACK_INTAKE_KINDS]
 }
 
 const SLACK_USER_ID = /^[UW][A-Z0-9]{6,}$/
@@ -47,16 +53,6 @@ export function normalizeSlackUserId(value: unknown): string | null {
   return SLACK_USER_ID.test(id) ? id : null
 }
 
-/** `#Eng`, `eng` and `C0123ABCD` all key one channel; ids stay upper case, names lower case. */
-export function normalizeSlackChannelKey(value: string): string | null {
-  const trimmed = value.trim().replace(/^#/, '')
-  if (/^[CDG][A-Z0-9]{6,}$/i.test(trimmed) && trimmed === trimmed.toUpperCase()) {
-    return trimmed
-  }
-  const name = trimmed.toLowerCase()
-  return /^[a-z0-9][a-z0-9._-]{0,79}$/.test(name) ? name : null
-}
-
 function boundedInteger(value: unknown, min: number, max: number, fallback: number): number {
   const number = typeof value === 'string' ? Number(value) : value
   return typeof number === 'number' && Number.isFinite(number)
@@ -64,8 +60,18 @@ function boundedInteger(value: unknown, min: number, max: number, fallback: numb
     : fallback
 }
 
-function projectSelector(value: unknown): string | null {
-  return typeof value === 'string' && value.trim() ? value.trim().slice(0, 500) : null
+/** A bot is named as `orca bot list` prints it; control characters never reach an address. */
+function botName(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null
+  }
+  const name = value.trim().replace(/^bot:/i, '').trim()
+  const control = [...name].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)
+  return name && name.length <= 80 && !control ? name : null
+}
+
+function kindList(value: unknown): SlackIntakeKind[] | null {
+  return Array.isArray(value) ? SLACK_INTAKE_KINDS.filter((kind) => value.includes(kind)) : null
 }
 
 /** Accepts any stored or user-supplied shape; unknown or malformed fields fall back to defaults. */
@@ -75,16 +81,6 @@ export function normalizeSlackIntakeSettings(value: unknown): SlackIntakeSetting
   const excluded = Array.isArray(input.excludeUserIds)
     ? input.excludeUserIds.map(normalizeSlackUserId).filter((id): id is string => id !== null)
     : defaults.excludeUserIds
-  const channelProjects: Record<string, string> = {}
-  {
-    for (const [channel, project] of Object.entries(jsonRecord(input.channelProjects))) {
-      const key = normalizeSlackChannelKey(channel)
-      const selector = projectSelector(project)
-      if (key && selector) {
-        channelProjects[key] = selector
-      }
-    }
-  }
   const teamUrl =
     typeof input.teamUrl === 'string' &&
     /^https:\/\/[a-z0-9.-]+\.slack\.com\/?$/i.test(input.teamUrl)
@@ -107,9 +103,8 @@ export function normalizeSlackIntakeSettings(value: unknown): SlackIntakeSetting
       SLACK_INTAKE_MAX_AGE_HOURS_LIMIT,
       defaults.maxAgeHours
     ),
-    channelProjects,
-    defaultProject: projectSelector(input.defaultProject),
-    agent: isTuiAgent(input.agent) ? input.agent : defaults.agent
+    handoffBot: botName(input.handoffBot) ?? defaults.handoffBot,
+    kinds: kindList(input.kinds) ?? [...defaults.kinds]
   }
 }
 

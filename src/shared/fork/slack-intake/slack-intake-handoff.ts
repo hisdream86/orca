@@ -1,239 +1,111 @@
-import type { WorkspaceAttachment } from '../../worktree/types'
-import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
-import { normalizeSlackReferenceLabel, slackThreadReference } from '../slack/slack-thread-url'
+import { errorCode } from './slack-intake-json'
+import type { SlackIntakeMessage } from './slack-intake-message'
 import {
-  classifySlackMention,
-  slackChannelLabel,
-  slackIntakeAgentPrompt,
-  slackIntakeFollowUpText,
-  slackIntakeWorkspaceNames,
-  slackMentionSummary,
+  formatSlackThread,
+  slackMessageSummary,
+  slackPlainText,
   type SlackMessage
-} from './slack-intake-classify'
-import type { SlackHandOffResult, SlackMention } from './slack-intake-poller'
-import {
-  matchProjectForPullRequest,
-  projectRemoteKeys,
-  resolveQuestionProject,
-  type SlackIntakeProject
-} from './slack-intake-projects'
-import type { SlackIntakeSettings } from './slack-intake-settings'
+} from './slack-intake-format'
+import type { SlackHandOffResult } from './slack-intake-poller'
+import type { SlackIntakeKind } from './slack-intake-settings'
 
-export type LinkedWorkspace = {
-  id: string
-  name: string
-  kind: 'worktree' | 'folder'
-  archived: boolean
-  /** Agent terminals in the workspace; `live` means a running PTY. */
-  agents: { terminal: string; live: boolean; agent: TuiAgent | null }[]
+/** What the hand-off needs from the Orca runtime: `orchestration send --to bot:<name> --type handoff`, in process. */
+export type SlackIntakeBotPort = {
+  /** `chatId` null starts a new chat (`--chat new`); resolves with the chat it landed in when Orca names it.
+   *  Rejects with code `bot_chat_not_found` when `chatId` is no longer one of the bot's chats. */
+  send: (input: {
+    bot: string
+    chatId: string | null
+    subject: string
+    body: string
+  }) => Promise<{ chatId: string | null }>
 }
 
-/** Setup as the create left it: running in a terminal to wait on, or settled without one. */
-export type SlackIntakeSetupStart =
-  | { state: 'running'; terminal: string }
-  | { state: 'none' }
-  | { state: 'untracked' }
-  | { state: 'skipped'; reason: string }
-  | { state: 'failed'; reason: string }
+/** The runtime's refusal when `--chat` names a chat the bot no longer has. */
+export const SLACK_INTAKE_CHAT_GONE = 'bot_chat_not_found'
 
-export type SlackIntakeSetupResult = { exitCode: number | null; timedOut?: boolean }
-
-/** What the hand-off needs from the Orca runtime; the main process adapts OrcaRuntimeService to it. */
-export type SlackIntakeWorkspacePort = {
-  listProjects: () => Promise<SlackIntakeProject[]>
-  /** Raw git remote URLs of a local git project (empty when unknown). */
-  projectRemoteUrls: (project: SlackIntakeProject) => Promise<string[]>
-  /** Workspaces that link this URL (a Slack thread or a PR). */
-  findLinkedWorkspaces: (url: string) => Promise<LinkedWorkspace[]>
-  /** False when the terminal is not at the agent's composer (busy, exited or a shell). */
-  sendToAgent: (terminal: string, agent: TuiAgent, text: string) => Promise<boolean>
-  launchAgent: (
-    workspace: Pick<LinkedWorkspace, 'id' | 'name'>,
-    agent: TuiAgent,
-    prompt: string
-  ) => Promise<void>
-  /** Adds the attachment unless an equal reference is linked; true when it was added. */
-  linkReference: (workspace: LinkedWorkspace, item: WorkspaceAttachment) => Promise<boolean>
-  createWorkspace: (input: {
-    project: SlackIntakeProject
-    name: string
-    displayName: string
-    linkedItems: WorkspaceAttachment[]
-    linkedPR: number | null
-    agent: TuiAgent
-  }) => Promise<{ id: string; name: string; setup: SlackIntakeSetupStart }>
-  /** Resolves when the setup terminal reports its exit status (or the wait times out). */
-  waitForSetup: (terminal: string) => Promise<SlackIntakeSetupResult>
+const KIND_LABEL: Record<SlackIntakeKind, string> = {
+  mention: 'mention',
+  'thread-reply': 'reply in your thread',
+  dm: 'DM'
 }
 
-/** Waits for setup like a normal create's agent would; null when there was nothing to report. */
-async function settleSetup(
-  port: SlackIntakeWorkspacePort,
-  setup: SlackIntakeSetupStart
-): Promise<string | null> {
-  switch (setup.state) {
-    case 'none':
-      return null
-    case 'untracked':
-      return 'setup is running in the background'
-    case 'skipped':
-      return `setup skipped: ${setup.reason}`
-    case 'failed':
-      return `setup failed to start: ${setup.reason}`
-    case 'running': {
-      let result: SlackIntakeSetupResult
-      try {
-        result = await port.waitForSetup(setup.terminal)
-      } catch (error) {
-        return `setup status unknown: ${error instanceof Error ? error.message : String(error)}`
-      }
-      if (result.timedOut) {
-        return 'setup still running; agent started anyway'
-      }
-      if (result.exitCode === 0) {
-        return 'setup finished'
-      }
-      return result.exitCode === null
-        ? 'setup failed: it ended without an exit status'
-        : `setup failed (exit ${result.exitCode})`
-    }
+function channelLabel(message: SlackIntakeMessage): string {
+  if (message.channelName) {
+    return `#${message.channelName}`
+  }
+  return message.channelType === 'im'
+    ? 'direct message'
+    : message.channelType === 'mpim'
+      ? 'group DM'
+      : message.channelId
+}
+
+function asSlackMessage(message: SlackIntakeMessage): SlackMessage {
+  return {
+    ts: message.ts,
+    userId: message.userId,
+    userName: message.userName,
+    text: message.text
   }
 }
 
-export type SlackHandOffInput = {
-  mention: SlackMention
-  /** Root first, as read with conversations.replies; may be empty when it could not be read. */
+/** Subject (the new chat's title) and body: the message's facts and the whole thread, no judgment. */
+export function slackIntakeHandoffMail(
+  message: SlackIntakeMessage,
+  /** Root first, as read with conversations.replies; empty when it could not be read. */
   thread: readonly SlackMessage[]
-  settings: SlackIntakeSettings
-  port: SlackIntakeWorkspacePort
+): { subject: string; body: string } {
+  const author = message.userName
+    ? `${message.userName} (${message.userId ?? 'unknown id'})`
+    : (message.userId ?? 'unknown')
+  const summary = slackMessageSummary(message.text, thread[0]?.text ?? '')
+  const subject = `Slack ${KIND_LABEL[message.kind]} in ${channelLabel(message)}: ${summary || 'no text'}`
+  const body = [
+    'Orcastra Slack intake found a new Slack message for you. It only detected it; what to do with it is yours to decide. Orcastra never posts or reacts in Slack.',
+    [
+      `kind: ${message.kind}`,
+      `channel: ${message.channelId}${message.channelName ? ` (#${message.channelName})` : ` (${channelLabel(message)})`}`,
+      `ts: ${message.ts}`,
+      `thread_ts: ${message.threadTs}`,
+      `permalink: ${message.permalink ?? 'unknown'}`,
+      `author: ${author}`
+    ].join('\n'),
+    `Message:\n${slackPlainText(message.text, true).trim() || '(no text)'}`,
+    `Full thread (root first):\n${formatSlackThread(thread.length > 0 ? thread : [asSlackMessage(message)])}`,
+    'Later messages in this Slack thread are sent to this same chat.'
+  ].join('\n\n')
+  return { subject: subject.slice(0, 120), body }
 }
 
-function asMessage(mention: SlackMention): SlackMessage {
-  return { ts: mention.ts, userId: mention.userId, userName: mention.userName, text: mention.text }
-}
-
-function slackThreadUrl(mention: SlackMention): string {
-  const permalink = mention.permalink ?? ''
-  const digits = mention.threadTs.replace('.', '')
-  try {
-    const host = new URL(permalink).hostname
-    return `https://${host}/archives/${mention.channelId}/p${digits}?thread_ts=${mention.threadTs}&cid=${mention.channelId}`
-  } catch {
-    return `https://slack.com/archives/${mention.channelId}/p${digits}?thread_ts=${mention.threadTs}&cid=${mention.channelId}`
-  }
-}
-
-function prAttachment(url: string, number: number): WorkspaceAttachment {
-  return { provider: 'github', type: 'pr', number, url }
-}
-
-/** Related work first (same thread, then same PR); otherwise a new workspace with the owner's agent. */
-export async function handOffSlackMention(input: SlackHandOffInput): Promise<SlackHandOffResult> {
-  const { mention, thread, settings, port } = input
-  const root = thread[0]
-  const kind = classifySlackMention(mention.text, root?.text ?? '')
-  const summary = slackMentionSummary(mention.text, root?.text ?? '')
-  const names = slackIntakeWorkspaceNames({
-    kind,
-    channelName: mention.channelName,
-    channelId: mention.channelId,
-    summary
-  })
-  const threadUrl = slackThreadUrl(mention)
-  const threadItem: WorkspaceAttachment = {
-    ...slackThreadReference(threadUrl),
-    title: normalizeSlackReferenceLabel(names.threadLabel)
-  }
-  const channelLabel = slackChannelLabel(mention.channelName, mention.channelId)
-  const base = { summary, threadUrl, kind: kind.kind } as const
-  const fullPrompt = (): string =>
-    slackIntakeAgentPrompt({ kind, channelLabel, threadUrl, thread, mention: asMessage(mention) })
-
-  const open = (list: LinkedWorkspace[]): LinkedWorkspace | undefined =>
-    list.find((workspace) => !workspace.archived)
-  const related =
-    open(await port.findLinkedWorkspaces(threadItem.url ?? threadUrl)) ??
-    (kind.kind === 'pr-review' ? open(await port.findLinkedWorkspaces(kind.pr.url)) : undefined)
-  if (related) {
-    const live = related.agents.find((agent) => agent.live)
-    const text = slackIntakeFollowUpText({ channelLabel, threadUrl, mention: asMessage(mention) })
-    const sent = live
-      ? await port.sendToAgent(live.terminal, live.agent ?? settings.agent, text)
-      : false
-    if (!sent) {
-      await port.launchAgent(related, settings.agent, fullPrompt())
-    }
-    const linked = await port.linkReference(related, threadItem)
-    return {
-      ...base,
-      action: 'delivered',
-      detail: `${sent ? 'sent to the running agent' : 'started an agent'} in ${related.name}${linked ? '; linked the thread' : ''}`,
-      workspaceId: related.id,
-      workspaceName: related.name
-    }
-  }
-
-  const projects = await port.listProjects()
-  let project: SlackIntakeProject | null
-  if (kind.kind === 'pr-review') {
-    // Saved remote identities first; read git remotes only when they name no project.
-    project = matchProjectForPullRequest(
-      projects.map((candidate) => ({
-        project: candidate,
-        remoteKeys: projectRemoteKeys(candidate)
-      })),
-      kind.pr
-    )
-    if (!project) {
-      const candidates = await Promise.all(
-        projects.map(async (candidate) => ({
-          project: candidate,
-          remoteKeys: projectRemoteKeys(
-            candidate,
-            await port.projectRemoteUrls(candidate).catch(() => [])
-          )
-        }))
-      )
-      project = matchProjectForPullRequest(candidates, kind.pr)
-    }
-    if (!project) {
-      return {
-        ...base,
-        action: 'skipped',
-        detail: `no single project has a git remote for ${kind.pr.owner}/${kind.pr.repo}`
+/** Sends to the thread's earlier chat when there is one, else (or once it is gone) to a new chat. */
+export async function handOffSlackMessage(input: {
+  message: SlackIntakeMessage
+  thread: readonly SlackMessage[]
+  bot: string
+  chatId: string | null
+  port: SlackIntakeBotPort
+}): Promise<SlackHandOffResult> {
+  const { subject, body } = slackIntakeHandoffMail(input.message, input.thread)
+  const send = (chatId: string | null) => input.port.send({ bot: input.bot, chatId, subject, body })
+  let note = ''
+  let sent: { chatId: string | null }
+  if (input.chatId) {
+    try {
+      sent = { chatId: (await send(input.chatId)).chatId ?? input.chatId }
+    } catch (error) {
+      if (errorCode(error) !== SLACK_INTAKE_CHAT_GONE) {
+        throw error
       }
+      note = ` (its earlier chat ${input.chatId} is gone)`
+      sent = await send(null)
     }
   } else {
-    const choice = resolveQuestionProject(projects, settings, {
-      id: mention.channelId,
-      name: mention.channelName
-    })
-    if (!choice.project) {
-      return { ...base, action: 'skipped', detail: choice.reason }
-    }
-    project = choice.project
+    sent = await send(null)
   }
-
-  const created = await port.createWorkspace({
-    project,
-    name: names.name,
-    displayName: names.displayName,
-    linkedItems:
-      kind.kind === 'pr-review'
-        ? [prAttachment(kind.pr.url, kind.pr.number), threadItem]
-        : [threadItem],
-    linkedPR: kind.kind === 'pr-review' ? kind.pr.number : null,
-    agent: settings.agent
-  })
-  // The agent starts once setup has finished, even when it failed; the workspace is kept either way.
-  const setup = await settleSetup(port, created.setup)
-  await port.launchAgent(created, settings.agent, fullPrompt())
   return {
-    ...base,
-    action: 'created',
-    detail: `created ${created.name} in ${project.displayName}${setup ? `; ${setup}` : ''}`,
-    workspaceId: created.id,
-    workspaceName: created.name,
-    ...(setup ? { setup } : {})
+    bot: input.bot,
+    chatId: sent.chatId,
+    detail: `handed to ${input.bot} chat ${sent.chatId ?? '(unnamed)'}${note}`
   }
 }

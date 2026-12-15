@@ -2,10 +2,10 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { activeSlackIntakeService, setActiveSlackIntakeService } from './slack-intake-active'
 import { createSlackIntakeControl } from './slack-intake-control'
-import { createSlackIntakeRuntimePort } from './slack-intake-runtime-port'
+import { createSlackIntakeBotPort } from './slack-intake-bot-port'
 import { SlackIntakeService } from './slack-intake-service'
 
-/** Slack mentions become Orca work inside the runtime, so a headless `orca serve` polls too. */
+/** Slack messages for the owner go to a bot on this runtime, so a headless `orca serve` polls too. */
 export function startForkSlackIntake(runtime: OrcaRuntimeService): void {
   if (activeSlackIntakeService()) {
     return
@@ -13,7 +13,7 @@ export function startForkSlackIntake(runtime: OrcaRuntimeService): void {
   const environment = getAppEnvironment()
   const service = new SlackIntakeService({
     userDataPath: environment.getPath('userData'),
-    port: createSlackIntakeRuntimePort(runtime)
+    port: createSlackIntakeBotPort(runtime)
   })
   setActiveSlackIntakeService(service)
   // Electron will-quit, or SIGTERM/SIGINT on orcad: stop polling and release the profile lock.

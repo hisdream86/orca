@@ -1,0 +1,124 @@
+import type { SlackIntakeKind } from './slack-intake-settings'
+
+/** Slack messages as intake sees them, and the pure rules for keys, threads and merging. */
+
+export type SlackChannelType = 'channel' | 'im' | 'mpim'
+
+/** A message as Slack's read API returns it, reduced to what intake needs. */
+export type SlackRawMessage = {
+  ts: string
+  /** `thread_ts`: the root's ts for a reply (and for a root with replies); null for a plain message. */
+  threadTs: string | null
+  userId: string | null
+  userName: string | null
+  isBot: boolean
+  text: string
+}
+
+export type SlackSearchHit = Omit<SlackRawMessage, 'threadTs'> & {
+  threadTs: string
+  channelId: string
+  channelName: string | null
+  channelType: SlackChannelType
+  permalink: string | null
+}
+
+export type SlackDirectConversation = { id: string; type: 'im' | 'mpim' }
+
+export type SlackReadApi = {
+  /** Newest first, page by page until a page reaches past `oldestSeconds`, at most `maxPages`. */
+  search: (query: string, oldestSeconds: number, maxPages: number) => Promise<SlackSearchHit[]>
+  /** The thread's messages at or after `oldestTs` (the root may be included). */
+  replies: (channelId: string, threadTs: string, oldestTs: string) => Promise<SlackRawMessage[]>
+  directConversations: () => Promise<SlackDirectConversation[]>
+  /** Top-level messages at or after `oldestTs`. */
+  history: (channelId: string, oldestTs: string) => Promise<SlackRawMessage[]>
+}
+
+export type SlackIntakeMessage = {
+  kind: SlackIntakeKind
+  channelId: string
+  channelName: string | null
+  channelType: SlackChannelType
+  ts: string
+  /** The thread root's ts (the message's own ts when it is not in a thread). */
+  threadTs: string
+  userId: string | null
+  userName: string | null
+  isBot: boolean
+  text: string
+  permalink: string | null
+  /** Thread and DM sources it was read from (`thread:<channel>/<ts>`, `dm:<channel>`). */
+  sources: string[]
+}
+
+export type SlackIntakeDetection = {
+  messages: SlackIntakeMessage[]
+  /** Sources read this tick -> the ts they were read through. */
+  checked: Record<string, string>
+  /** Kinds that could not be read this tick (not a rate limit), for the status line. */
+  problems: string[]
+}
+
+const KIND_PRIORITY: Record<SlackIntakeKind, number> = { mention: 0, dm: 1, 'thread-reply': 2 }
+
+export function slackMessageKey(message: { channelId: string; ts: string }): string {
+  return `${message.channelId}/${message.ts}`
+}
+
+/** One bot chat per Slack thread; a DM's top-level messages are one conversation, so one chat. */
+export function slackThreadGroupKey(
+  message: Pick<SlackIntakeMessage, 'channelId' | 'channelType' | 'ts' | 'threadTs'>
+): string {
+  return message.channelType !== 'channel' && message.threadTs === message.ts
+    ? message.channelId
+    : `${message.channelId}/${message.threadTs}`
+}
+
+export function slackMessagePermalink(
+  teamUrl: string | null,
+  channelId: string,
+  ts: string,
+  threadTs: string
+): string | null {
+  if (!teamUrl) {
+    return null
+  }
+  const base = `${teamUrl.replace(/\/+$/, '')}/archives/${channelId}/p${ts.replace('.', '')}`
+  return threadTs === ts ? base : `${base}?thread_ts=${threadTs}&cid=${channelId}`
+}
+
+/** Merges by `<channel>/<ts>`: a message found as several kinds is handed off once, as the first of mention, dm, thread-reply. */
+export function mergeSlackIntakeMessages(messages: SlackIntakeMessage[]): SlackIntakeMessage[] {
+  const byKey = new Map<string, SlackIntakeMessage>()
+  for (const message of messages) {
+    const key = slackMessageKey(message)
+    const seen = byKey.get(key)
+    if (!seen) {
+      byKey.set(key, message)
+      continue
+    }
+    const [first, second] =
+      KIND_PRIORITY[message.kind] < KIND_PRIORITY[seen.kind] ? [message, seen] : [seen, message]
+    byKey.set(key, {
+      ...first,
+      permalink: first.permalink ?? second.permalink,
+      channelName: first.channelName ?? second.channelName,
+      sources: [...new Set([...first.sources, ...second.sources])]
+    })
+  }
+  return [...byKey.values()]
+}
+
+/** Takes `count` items from `list` starting at `cursor`, wrapping; returns them and the next cursor. */
+export function takeRotating<T>(list: readonly T[], cursor: number, count: number): [T[], number] {
+  if (list.length === 0 || count <= 0) {
+    return [[], 0]
+  }
+  const start = cursor % list.length
+  const taken = Array.from(
+    { length: Math.min(count, list.length) },
+    (_, i) => list[(start + i) % list.length]
+  )
+  return [taken, (start + taken.length) % list.length]
+}

@@ -19,7 +19,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  reference add             Attach review or issue URLs to a workspace',
   '  reference remove          Detach review or issue URLs from a workspace',
   '  reference label           Set or clear a linked Slack thread label', // fork(slack)
-  '  slack-intake              Turn Slack threads that mention you into workspaces', // fork(slack-intake)
+  '  slack-intake              Hand new Slack messages for you to an Orca bot', // fork(slack-intake)
   '  reference find            Find workspaces and agents by URL or issue key',
   '',
   'Agent Sessions:',

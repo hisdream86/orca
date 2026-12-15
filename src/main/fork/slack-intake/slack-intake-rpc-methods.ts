@@ -11,9 +11,8 @@ const SettingsPatch = lazyZodSchema(() =>
       pollIntervalSeconds: z.number(),
       excludeUserIds: z.array(z.string()),
       maxAgeHours: z.number(),
-      channelProjects: z.record(z.string(), z.string()),
-      defaultProject: z.string().nullable(),
-      agent: z.string()
+      handoffBot: z.string().max(200),
+      kinds: z.array(z.string())
     })
     .partial()
 )

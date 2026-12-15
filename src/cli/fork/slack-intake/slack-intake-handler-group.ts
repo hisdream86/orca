@@ -7,8 +7,6 @@ export const FORK_SLACK_INTAKE_HANDLER_GROUP: HandlerGroup = {
     'slack-intake enable',
     'slack-intake disable',
     'slack-intake set',
-    'slack-intake map',
-    'slack-intake unmap',
     'slack-intake token set',
     'slack-intake token clear',
     'slack-intake poll'

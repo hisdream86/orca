@@ -1,6 +1,12 @@
-import type { SlackMessage } from '../../../shared/fork/slack-intake/slack-intake-classify'
-import type { SlackMention } from '../../../shared/fork/slack-intake/slack-intake-poller'
-import { isSlackTs } from '../../../shared/fork/slack-intake/slack-intake-state'
+import type {
+  SlackChannelType,
+  SlackDirectConversation,
+  SlackRawMessage,
+  SlackReadApi,
+  SlackSearchHit
+} from '../../../shared/fork/slack-intake/slack-intake-message'
+import type { SlackMessage } from '../../../shared/fork/slack-intake/slack-intake-format'
+import { isSlackTs, slackTsSeconds } from '../../../shared/fork/slack-intake/slack-intake-state'
 import { parseSlackThreadUrl } from '../../../shared/fork/slack/slack-thread-url'
 import {
   jsonArray,
@@ -33,7 +39,7 @@ const REQUEST_TIMEOUT_MS = 20_000
 
 export type SlackAuth = { userId: string; teamUrl: string | null }
 
-export class SlackWebApi {
+export class SlackWebApi implements SlackReadApi {
   constructor(
     private readonly token: string,
     private readonly fetchImpl: SlackFetch = (url, init) => fetch(url, init)
@@ -85,15 +91,11 @@ export class SlackWebApi {
   }
 
   /** Newest first, page by page, until a page reaches past `oldestSeconds` (at most `maxPages`). */
-  async searchMentions(
-    ownerUserId: string,
-    oldestSeconds: number,
-    maxPages = 3
-  ): Promise<SlackMention[]> {
-    const mentions: SlackMention[] = []
+  async search(query: string, oldestSeconds: number, maxPages: number): Promise<SlackSearchHit[]> {
+    const hits: SlackSearchHit[] = []
     for (let page = 1; page <= maxPages; page += 1) {
       const body = await this.call('search.messages', {
-        query: `<@${ownerUserId}>`,
+        query,
         sort: 'timestamp',
         sort_dir: 'desc',
         count: '100',
@@ -101,10 +103,10 @@ export class SlackWebApi {
       })
       const messages = jsonRecord(body.messages)
       const matches = jsonArray(messages.matches)
-        .map(toMention)
-        .filter((m): m is SlackMention => !!m)
-      mentions.push(...matches)
-      const reachedOldest = matches.some((m) => Number(m.ts.split('.')[0]) < oldestSeconds)
+        .map(toSearchHit)
+        .filter((hit): hit is SlackSearchHit => hit !== null)
+      hits.push(...matches)
+      const reachedOldest = matches.some((hit) => slackTsSeconds(hit.ts) < oldestSeconds)
       if (
         reachedOldest ||
         matches.length === 0 ||
@@ -113,34 +115,122 @@ export class SlackWebApi {
         break
       }
     }
-    return mentions
+    return hits
   }
 
+  async replies(channelId: string, threadTs: string, oldestTs: string): Promise<SlackRawMessage[]> {
+    const body = await this.call('conversations.replies', {
+      channel: channelId,
+      ts: threadTs,
+      oldest: oldestTs,
+      inclusive: 'true',
+      limit: '200'
+    })
+    return rawMessages(body.messages)
+  }
+
+  /** The owner's DMs and group DMs, up to 1000. */
+  async directConversations(maxPages = 5): Promise<SlackDirectConversation[]> {
+    const conversations: SlackDirectConversation[] = []
+    let cursor = ''
+    for (let page = 0; page < maxPages; page += 1) {
+      const body = await this.call('users.conversations', {
+        types: 'im,mpim',
+        exclude_archived: 'true',
+        limit: '200',
+        ...(cursor ? { cursor } : {})
+      })
+      for (const raw of jsonArray(body.channels)) {
+        const channel = jsonRecord(raw)
+        if (typeof channel.id === 'string' && channel.is_user_deleted !== true) {
+          conversations.push({ id: channel.id, type: channel.is_mpim === true ? 'mpim' : 'im' })
+        }
+      }
+      cursor = jsonString(jsonRecord(body.response_metadata).next_cursor) ?? ''
+      if (!cursor) {
+        break
+      }
+    }
+    return conversations
+  }
+
+  async history(channelId: string, oldestTs: string): Promise<SlackRawMessage[]> {
+    const body = await this.call('conversations.history', {
+      channel: channelId,
+      oldest: oldestTs,
+      inclusive: 'true',
+      limit: '100'
+    })
+    return rawMessages(body.messages)
+  }
+
+  /** The whole thread, root first, for the hand-off. */
   async threadMessages(channelId: string, threadTs: string, limit = 200): Promise<SlackMessage[]> {
     const body = await this.call('conversations.replies', {
       channel: channelId,
       ts: threadTs,
       limit: String(limit)
     })
-    return jsonArray(body.messages)
-      .map((raw) => {
-        const message = jsonRecord(raw)
-        const profile = jsonRecord(message.user_profile)
-        const name = profile.display_name || profile.real_name || message.username
-        return isSlackTs(message.ts)
-          ? {
-              ts: message.ts,
-              userId: typeof message.user === 'string' ? message.user : null,
-              userName: typeof name === 'string' && name ? name : null,
-              text: typeof message.text === 'string' ? message.text : ''
-            }
-          : null
-      })
-      .filter((message): message is SlackMessage => message !== null)
+    return rawMessages(body.messages).map(({ ts, userId, userName, text }) => ({
+      ts,
+      userId,
+      userName,
+      text
+    }))
   }
 }
 
-function toMention(raw: unknown): SlackMention | null {
+function isBotMessage(message: JsonRecord): boolean {
+  return (
+    typeof message.bot_id === 'string' ||
+    message.subtype === 'bot_message' ||
+    (message.bot_profile !== undefined && message.bot_profile !== null)
+  )
+}
+
+/** Membership and channel-setting notices: nobody wrote these to the owner. */
+const NOTICE_SUBTYPES: readonly unknown[] = [
+  'channel_join',
+  'channel_leave',
+  'group_join',
+  'group_leave',
+  'channel_topic',
+  'channel_purpose',
+  'channel_name',
+  'channel_archive',
+  'channel_unarchive',
+  'pinned_item',
+  'unpinned_item'
+]
+
+function toRawMessage(raw: unknown): SlackRawMessage | null {
+  const message = jsonRecord(raw)
+  if (!isSlackTs(message.ts) || NOTICE_SUBTYPES.includes(message.subtype)) {
+    return null
+  }
+  const profile = jsonRecord(message.user_profile)
+  const name = profile.display_name || profile.real_name || message.username
+  return {
+    ts: message.ts,
+    threadTs: isSlackTs(message.thread_ts) ? message.thread_ts : null,
+    userId: jsonString(message.user),
+    userName: typeof name === 'string' && name ? name : null,
+    isBot: isBotMessage(message),
+    text: typeof message.text === 'string' ? message.text : ''
+  }
+}
+
+function rawMessages(value: unknown): SlackRawMessage[] {
+  return jsonArray(value)
+    .map(toRawMessage)
+    .filter((message): message is SlackRawMessage => message !== null)
+}
+
+function channelTypeOf(channel: JsonRecord): SlackChannelType {
+  return channel.is_mpim === true ? 'mpim' : channel.is_im === true ? 'im' : 'channel'
+}
+
+function toSearchHit(raw: unknown): SlackSearchHit | null {
   const match = jsonRecord(raw)
   const channel = jsonRecord(match.channel)
   const channelId = typeof channel.id === 'string' ? channel.id : null
@@ -150,18 +240,17 @@ function toMention(raw: unknown): SlackMention | null {
   const permalink = typeof match.permalink === 'string' ? match.permalink : null
   // Reply permalinks name their root in ?thread_ts=; a root's permalink names itself.
   const threadTs = (permalink ? parseSlackThreadUrl(permalink)?.threadTs : null) ?? match.ts
-  const isPrivateName = channel.is_im === true || channel.is_mpim === true
+  const channelType = channelTypeOf(channel)
   return {
     channelId,
-    channelName: !isPrivateName && typeof channel.name === 'string' ? channel.name : null,
+    channelName:
+      channelType === 'channel' && typeof channel.name === 'string' ? channel.name : null,
+    channelType,
     ts: match.ts,
     threadTs,
-    userId: typeof match.user === 'string' && match.user ? match.user : null,
-    userName: typeof match.username === 'string' && match.username ? match.username : null,
-    isBot:
-      typeof match.bot_id === 'string' ||
-      match.subtype === 'bot_message' ||
-      (match.bot_profile !== undefined && match.bot_profile !== null),
+    userId: jsonString(match.user),
+    userName: jsonString(match.username),
+    isBot: isBotMessage(match),
     text: typeof match.text === 'string' ? match.text : '',
     permalink
   }
