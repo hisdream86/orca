@@ -8,13 +8,21 @@ import { getWorkspaceReferenceIdentity } from '../../../shared/workspace-attachm
 import { hostQualifiedRepoSelector } from '../../runtime/workspaces/catalog/runtime-repo-selector'
 import { deliverTerminalAgentLaunchPrompt } from '../../runtime/rpc/methods/agent-launch/agent-launch-terminal-prompt'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import {
+  formatUnattendedSetupSkipWarning,
+  readUnattendedSetupTrustContext,
+  resolveUnattendedSetupLaunch
+} from '../../workspace-hooks/effective-hook-config'
 import type {
   LinkedWorkspace,
+  SlackIntakeSetupStart,
   SlackIntakeWorkspacePort
 } from '../../../shared/fork/slack-intake/slack-intake-handoff'
 
 const FOLDER_PREFIX = 'folder:'
 const AGENT_TITLE = 'Slack intake'
+/** A setup still running after this starts the agent anyway, so one slow setup cannot stall the poller. */
+const SETUP_WAIT_MS = 30 * 60_000
 
 /** Projects another paired runtime serves are that runtime's; workspaces are created where this poller runs. */
 function servedHere(repo: Repo): boolean {
@@ -130,6 +138,13 @@ export function createSlackIntakeRuntimePort(
       if (!repo) {
         throw new Error(`Project ${input.project.displayName} is no longer available.`)
       }
+      // Like an orchestration worker's create: the project's setup policy decides, but nobody is
+      // there to approve orca.yaml, so only already-approved shared setup runs.
+      const setupLaunch = resolveUnattendedSetupLaunch(
+        repo,
+        undefined,
+        readUnattendedSetupTrustContext(runtime)
+      )
       const created = await runtime.createManagedWorktree({
         repoSelector: hostQualifiedRepoSelector(`id:${repo.id}`, getRepoExecutionHostId(repo)),
         name: input.name,
@@ -137,20 +152,53 @@ export function createSlackIntakeRuntimePort(
         linkedPR: input.linkedPR,
         linkedItems: input.linkedItems,
         activate: false,
-        // Setup scripts can install or call out; a read-only review does not need them.
-        setupDecision: 'skip',
+        runHooks: false,
+        setupDecision: setupLaunch.decision,
+        ...(setupLaunch.approvedSetupHashes?.length
+          ? { approvedSetupHashes: setupLaunch.approvedSetupHashes }
+          : {}),
+        // Setup gets its own terminal now; the agent is launched after it reports completion.
+        awaitTerminalProvisioning: true,
+        observeSetupCompletion: true,
         createdWithAgent: input.agent,
-        startupAgent: input.agent,
-        startupPrompt: input.prompt,
-        startupSuppressUpdatePrompt: true,
-        startupTitle: AGENT_TITLE,
         telemetrySource: 'unknown',
         // Owner-owned and top level: never inferred as a child of another workspace or bot.
         lineage: { noParent: true }
       })
+      const receipt = created.setupReceipt
+      const skipped =
+        formatUnattendedSetupSkipWarning({
+          hookFound: receipt?.hookFound,
+          state: receipt?.state,
+          setupTrustMismatch: Boolean(created.setupTrustMismatch),
+          skippedUnapprovedSharedHooks: setupLaunch.skippedUnapprovedSharedHooks
+        }) ?? 'the project setup policy does not run it without asking'
+      const setup: SlackIntakeSetupStart =
+        receipt?.state === 'running'
+          ? receipt.terminalHandle
+            ? { state: 'running', terminal: receipt.terminalHandle }
+            : { state: 'untracked' }
+          : receipt?.state === 'spawn_failed'
+            ? { state: 'failed', reason: created.warning ?? 'the setup terminal did not start' }
+            : receipt?.hookFound && receipt.state === 'skipped'
+              ? { state: 'skipped', reason: skipped }
+              : { state: 'none' }
       return {
         id: created.worktree.id,
-        name: created.worktree.displayName || input.displayName
+        name: created.worktree.displayName || input.displayName,
+        setup
+      }
+    },
+
+    waitForSetup: async (terminal) => {
+      const signal = AbortSignal.timeout(SETUP_WAIT_MS)
+      try {
+        return await runtime.waitForSetupTerminalCompletion(terminal, signal)
+      } catch (error) {
+        if (signal.aborted) {
+          return { exitCode: null, timedOut: true }
+        }
+        throw error
       }
     }
   }
