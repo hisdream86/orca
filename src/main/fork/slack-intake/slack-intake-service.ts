@@ -1,8 +1,9 @@
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import {
-  handOffSlackMention,
-  type SlackIntakeWorkspacePort
+  handOffSlackMessage,
+  type SlackIntakeBotPort
 } from '../../../shared/fork/slack-intake/slack-intake-handoff'
+import { SlackIntakeDetector } from '../../../shared/fork/slack-intake/slack-intake-detect'
 import {
   readSlackIntakeSettings,
   readSlackIntakeState,
@@ -22,7 +23,7 @@ const IDLE_RECHECK_MS = 60_000
 
 export type SlackIntakeServiceDeps = {
   userDataPath: string
-  port: SlackIntakeWorkspacePort
+  port: SlackIntakeBotPort
   fetch?: SlackFetch
   now?: () => number
 }
@@ -48,6 +49,8 @@ export class SlackIntakeService {
   private enabled = false
   private stopped = false
   private forceNext = false
+  /** Rotation cursors and caches live as long as the token they read with. */
+  private detector: { token: string; detector: SlackIntakeDetector } | null = null
 
   constructor(private readonly deps: SlackIntakeServiceDeps) {}
 
@@ -164,6 +167,11 @@ export class SlackIntakeService {
         return
       }
       const api = new SlackWebApi(token, this.deps.fetch)
+      const isTransient = (error: unknown) => error instanceof SlackRateLimitedError
+      if (this.detector?.token !== token) {
+        this.detector = { token, detector: new SlackIntakeDetector(api, isTransient) }
+      }
+      const { detector } = this.detector
       const save = async (saved: SlackIntakeState): Promise<void> => {
         state = saved
         await writeSlackIntakeState(userDataPath, saved)
@@ -172,20 +180,26 @@ export class SlackIntakeService {
         settings,
         state,
         nowMs: now,
-        searchMentions: (oldest) => api.searchMentions(settings.ownerUserId!, oldest),
-        handOff: async (mention) => {
+        detect: (input) => detector.detect(input),
+        handOff: async (message, chatId) => {
           const thread = await api
-            .threadMessages(mention.channelId, mention.threadTs)
+            .threadMessages(message.channelId, message.threadTs)
             .catch((error) => {
-              if (error instanceof SlackRateLimitedError) {
+              if (isTransient(error)) {
                 throw error
               }
               return []
             })
-          return handOffSlackMention({ mention, thread, settings, port: this.deps.port })
+          return handOffSlackMessage({
+            message,
+            thread,
+            bot: settings.handoffBot,
+            chatId,
+            port: this.deps.port
+          })
         },
         save,
-        isTransient: (error) => error instanceof SlackRateLimitedError
+        isTransient
       })
       await save({ ...result.state, nextPollAt: now + next })
     } catch (error) {
