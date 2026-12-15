@@ -4,7 +4,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SettingsGroup } from '@/components/settings/section-layout/SettingsGroup'
 import { SearchableSetting } from '@/components/settings/section-layout/SearchableSetting'
-import { SettingsRow } from '@/components/settings/form-controls/SettingsFormControls'
+import {
+  SettingsRow,
+  SettingsSwitchRow
+} from '@/components/settings/form-controls/SettingsFormControls'
 import { matchesSettingsSearch } from '@/components/settings/search/settings-search'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -14,6 +17,7 @@ import {
 } from '../../../../shared/fork/slack/slack-thread-url'
 import { getSlackTeamIdsSearchEntry } from './slack-team-ids-search'
 import { useSlackText } from './slack-text'
+import { updateSlackCardSettings, useSlackCardSettings } from './slack-card-settings-client'
 
 /** Settings > Browser group for Slack host -> team ID; desktop only (web clients have no Slack app). */
 export function SlackTeamIdsSettingsGroup(): React.JSX.Element | null {
@@ -25,6 +29,7 @@ export function SlackTeamIdsSettingsGroup(): React.JSX.Element | null {
   const [hostDraft, setHostDraft] = useState('')
   const [teamDraft, setTeamDraft] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const cardSettings = useSlackCardSettings()
 
   useEffect(() => {
     let disposed = false
@@ -64,6 +69,17 @@ export function SlackTeamIdsSettingsGroup(): React.JSX.Element | null {
 
   return (
     <SettingsGroup>
+      <SettingsSwitchRow
+        label={text('cardRowsTitle')}
+        description={text('cardRowsDescription')}
+        checked={cardSettings?.showThreadsOnCards ?? true}
+        disabled={!cardSettings}
+        onChange={(checked) =>
+          void updateSlackCardSettings({ showThreadsOnCards: checked }).catch((reason) =>
+            setError(reason instanceof Error ? reason.message : String(reason))
+          )
+        }
+      />
       <SearchableSetting
         title={entry.title}
         description={entry.description}
