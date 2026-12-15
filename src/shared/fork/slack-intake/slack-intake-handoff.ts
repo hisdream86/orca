@@ -1,6 +1,7 @@
 import { errorCode } from './slack-intake-json'
-import type { SlackIntakeMessage } from './slack-intake-message'
+import { isSlackDirectConversation, type SlackIntakeMessage } from './slack-intake-message'
 import {
+  formatSlackConversation,
   formatSlackThread,
   slackMessageSummary,
   slackPlainText,
@@ -20,6 +21,9 @@ export type SlackIntakeBotPort = {
     body: string
   }) => Promise<{ chatId: string | null }>
 }
+
+/** How much of a DM conversation goes with each DM hand-off. */
+export const SLACK_INTAKE_DM_HISTORY_MESSAGES = 20
 
 /** The runtime's refusal when `--chat` names a chat the bot no longer has. */
 export const SLACK_INTAKE_CHAT_GONE = 'bot_chat_not_found'
@@ -50,12 +54,39 @@ function asSlackMessage(message: SlackIntakeMessage): SlackMessage {
   }
 }
 
-/** Subject (the new chat's title) and body: the message's facts and the whole thread, no judgment. */
+/** What was read around the message; empty lists when they could not be read. */
+export type SlackHandOffContext = {
+  /** Root first, as read with conversations.replies; for a DM only when the message is in a thread. */
+  thread: readonly SlackMessage[]
+  /** A DM or group DM's latest messages up to this one, oldest first. */
+  recent?: readonly SlackMessage[]
+}
+
+function contextSections(message: SlackIntakeMessage, context: SlackHandOffContext): string[] {
+  const self = [asSlackMessage(message)]
+  if (!isSlackDirectConversation(message)) {
+    const thread = context.thread.length > 0 ? context.thread : self
+    return [
+      `Full thread (root first):\n${formatSlackThread(thread)}`,
+      'Later messages in this Slack thread are sent to this same chat.'
+    ]
+  }
+  const recent = context.recent?.length ? context.recent : self
+  return [
+    `Recent ${channelLabel(message)} conversation (oldest first, up to ${SLACK_INTAKE_DM_HISTORY_MESSAGES} messages):\n${formatSlackConversation(recent)}`,
+    ...(message.threadTs !== message.ts && context.thread.length > 0
+      ? [`Thread it is in (root first):\n${formatSlackThread(context.thread)}`]
+      : []),
+    'Later messages in this conversation are sent to this same chat while it stays active (a new chat after 3 quiet days).'
+  ]
+}
+
+/** Subject (the new chat's title) and body: the message's facts and its thread or DM history, no judgment. */
 export function slackIntakeHandoffMail(
   message: SlackIntakeMessage,
-  /** Root first, as read with conversations.replies; empty when it could not be read. */
-  thread: readonly SlackMessage[]
+  context: SlackHandOffContext
 ): { subject: string; body: string } {
+  const { thread } = context
   const author = message.userName
     ? `${message.userName} (${message.userId ?? 'unknown id'})`
     : (message.userId ?? 'unknown')
@@ -72,8 +103,7 @@ export function slackIntakeHandoffMail(
       `author: ${author}`
     ].join('\n'),
     `Message:\n${slackPlainText(message.text, true).trim() || '(no text)'}`,
-    `Full thread (root first):\n${formatSlackThread(thread.length > 0 ? thread : [asSlackMessage(message)])}`,
-    'Later messages in this Slack thread are sent to this same chat.'
+    ...contextSections(message, context)
   ].join('\n\n')
   return { subject: subject.slice(0, 120), body }
 }
@@ -81,12 +111,12 @@ export function slackIntakeHandoffMail(
 /** Sends to the thread's earlier chat when there is one, else (or once it is gone) to a new chat. */
 export async function handOffSlackMessage(input: {
   message: SlackIntakeMessage
-  thread: readonly SlackMessage[]
+  context: SlackHandOffContext
   bot: string
   chatId: string | null
   port: SlackIntakeBotPort
 }): Promise<SlackHandOffResult> {
-  const { subject, body } = slackIntakeHandoffMail(input.message, input.thread)
+  const { subject, body } = slackIntakeHandoffMail(input.message, input.context)
   const send = (chatId: string | null) => input.port.send({ bot: input.bot, chatId, subject, body })
   let note = ''
   let sent: { chatId: string | null }

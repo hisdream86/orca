@@ -50,6 +50,8 @@ export const SLACK_INTAKE_RECENT_LIMIT = 50
 /** A thread quiet this long starts a new bot chat; also bounds the map. */
 export const SLACK_INTAKE_THREAD_CHAT_TTL_MS = 30 * 24 * 3600 * 1000
 export const SLACK_INTAKE_THREAD_CHAT_LIMIT = 500
+/** A DM conversation keeps its chat while active: a gap this long starts a new chat. */
+export const SLACK_INTAKE_DM_CHAT_IDLE_MS = 3 * 24 * 3600 * 1000
 
 export const EMPTY_SLACK_INTAKE_STATE: SlackIntakeState = {
   watermarkTs: null,

@@ -53,6 +53,22 @@ export function formatSlackMessage(message: SlackMessage): string {
   return `[${who}] ${bounded}`
 }
 
+/** Oldest first, keeping the newest messages that fit; elided earlier ones are marked. */
+export function formatSlackConversation(messages: readonly SlackMessage[]): string {
+  const lines: string[] = []
+  let used = 0
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const line = formatSlackMessage(messages[index])
+    if (used + line.length > THREAD_TEXT_BUDGET) {
+      lines.unshift(`… ${index + 1} earlier messages omitted …`)
+      break
+    }
+    used += line.length
+    lines.unshift(line)
+  }
+  return lines.join('\n\n')
+}
+
 /** Root first, then the newest replies that fit; elided replies are marked. */
 export function formatSlackThread(messages: readonly SlackMessage[]): string {
   if (messages.length === 0) {

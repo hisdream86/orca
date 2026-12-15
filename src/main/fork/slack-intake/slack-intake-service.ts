@@ -1,8 +1,11 @@
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import {
   handOffSlackMessage,
+  SLACK_INTAKE_DM_HISTORY_MESSAGES,
   type SlackIntakeBotPort
 } from '../../../shared/fork/slack-intake/slack-intake-handoff'
+import type { SlackMessage } from '../../../shared/fork/slack-intake/slack-intake-format'
+import { isSlackDirectConversation } from '../../../shared/fork/slack-intake/slack-intake-message'
 import { SlackIntakeDetector } from '../../../shared/fork/slack-intake/slack-intake-detect'
 import {
   readSlackIntakeSettings,
@@ -182,17 +185,29 @@ export class SlackIntakeService {
         nowMs: now,
         detect: (input) => detector.detect(input),
         handOff: async (message, chatId) => {
-          const thread = await api
-            .threadMessages(message.channelId, message.threadTs)
-            .catch((error) => {
+          // Context is best effort, except that a rate limit ends the tick.
+          const read = (request: Promise<SlackMessage[]>): Promise<SlackMessage[]> =>
+            request.catch((error) => {
               if (isTransient(error)) {
                 throw error
               }
               return []
             })
+          const direct = isSlackDirectConversation(message)
+          const inThread = message.threadTs !== message.ts
+          const [thread, recent] = await Promise.all([
+            !direct || inThread
+              ? read(api.threadMessages(message.channelId, message.threadTs))
+              : Promise.resolve([]),
+            direct
+              ? read(
+                  api.recentHistory(message.channelId, message.ts, SLACK_INTAKE_DM_HISTORY_MESSAGES)
+                )
+              : Promise.resolve([])
+          ])
           return handOffSlackMessage({
             message,
-            thread,
+            context: { thread, recent },
             bot: settings.handoffBot,
             chatId,
             port: this.deps.port

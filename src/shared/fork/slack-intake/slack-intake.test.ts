@@ -186,35 +186,77 @@ describe('Slack intake poller', () => {
     expect(state.recent).toEqual([])
   })
 
-  it('groups by Slack thread: one bot chat per thread, a DM conversation as one', async () => {
+  it('groups by Slack thread, and a DM or group DM by conversation, threads in it included', async () => {
     const root = ts(100)
-    const chats = ['chat-a', 'chat-b', 'chat-dm']
+    const chats = ['chat-a', 'chat-b', 'chat-dm', 'chat-group']
     const handOff = vi.fn(async (_m: SlackIntakeMessage, chatId: string | null) =>
       handedTo(chatId ?? chats.shift() ?? null)
     )
     const dm = { channelId: 'D0DIRECT01', channelName: null, channelType: 'im' as const }
-    const { state } = await runSlackIntakeTick({
-      settings: SETTINGS,
-      state: stateAt(200),
-      nowMs: NOW,
-      detect: detected([
-        message(50, { threadTs: root }),
-        message(40, { threadTs: root, kind: 'thread-reply', text: 'more' }),
-        message(30),
-        message(20, { ...dm, kind: 'dm', text: 'ping' }),
-        message(10, { ...dm, kind: 'dm', text: 'ping again' })
-      ]),
-      handOff
-    })
+    const group = { channelId: 'G0GROUPDM1', channelName: null, channelType: 'mpim' as const }
+    const messages = detected([
+      message(50, { threadTs: root }),
+      message(45, { threadTs: root, kind: 'thread-reply', text: 'more' }),
+      message(40),
+      message(30, { ...dm, kind: 'dm', text: 'ping' }),
+      message(25, { ...dm, kind: 'dm', text: 'ping again' }),
+      // A reply in a thread inside the DM stays in the DM's chat.
+      message(20, { ...dm, kind: 'thread-reply', threadTs: ts(30), text: 'in a DM thread' }),
+      message(15, { ...group, kind: 'dm', text: 'hi all' }),
+      message(10, { ...group, kind: 'dm', text: 'anyone?' })
+    ])
+    // Five hand-offs per tick: the second tick takes the rest.
+    const tick = (state: SlackIntakeState) =>
+      runSlackIntakeTick({ settings: SETTINGS, state, nowMs: NOW, detect: messages, handOff })
+    const { state } = await tick((await tick(stateAt(200))).state)
     expect(handOff.mock.calls.map(([, chatId]) => chatId)).toEqual([
       null,
       'chat-a',
       null,
       null,
-      'chat-dm'
+      'chat-dm',
+      'chat-dm',
+      null,
+      'chat-group'
     ])
-    expect(state.threadChats[`C0CHANNEL1/${root}`]?.chatId).toBe('chat-a')
-    expect(state.threadChats['D0DIRECT01']?.chatId).toBe('chat-dm')
+    expect(state.threadChats).toMatchObject({
+      [`C0CHANNEL1/${root}`]: { chatId: 'chat-a' },
+      D0DIRECT01: { chatId: 'chat-dm', at: NOW },
+      G0GROUPDM1: { chatId: 'chat-group' }
+    })
+  })
+
+  it('keeps a DM conversation in its chat while active, and starts a new one after 3 quiet days', async () => {
+    const dm = { channelId: 'D0DIRECT01', channelName: null, channelType: 'im' as const }
+    const handOff = vi.fn(async (_m: SlackIntakeMessage, chatId: string | null) =>
+      handedTo(chatId ?? 'chat-new')
+    )
+    const chatsLastUsed = (daysAgo: number) =>
+      stateAt(60, {
+        threadChats: {
+          D0DIRECT01: { chatId: 'chat-dm', at: NOW - daysAgo * 24 * 3600_000 },
+          [`C0CHANNEL1/${ts(5000)}`]: { chatId: 'chat-thread', at: NOW - daysAgo * 24 * 3600_000 }
+        }
+      })
+    const tick = (state: SlackIntakeState) =>
+      runSlackIntakeTick({
+        settings: SETTINGS,
+        state,
+        nowMs: NOW,
+        detect: detected([
+          message(30, { ...dm, kind: 'dm' }),
+          message(20, { threadTs: ts(5000), kind: 'thread-reply' })
+        ]),
+        handOff
+      })
+    await tick(chatsLastUsed(2))
+    await tick(chatsLastUsed(4))
+    expect(handOff.mock.calls.map(([, chatId]) => chatId)).toEqual([
+      'chat-dm',
+      'chat-thread',
+      null,
+      'chat-thread'
+    ])
   })
 
   it('moves a source on only when nothing read from it still waits for a hand-off', async () => {
@@ -470,7 +512,7 @@ describe('Slack intake hand-off', () => {
   }
 
   it('carries the facts and the whole thread, and leaves the judgment to the bot', () => {
-    const { subject, body } = slackIntakeHandoffMail(reply, thread)
+    const { subject, body } = slackIntakeHandoffMail(reply, { thread })
     expect(subject).toBe('Slack reply in your thread in #eng: any idea?')
     for (const line of [
       'kind: thread-reply',
@@ -486,12 +528,34 @@ describe('Slack intake hand-off', () => {
     }
   })
 
+  it('gives a DM hand-off the recent conversation instead of a one-message thread', () => {
+    const dm = message(10, {
+      kind: 'dm',
+      channelId: 'D0DIRECT01',
+      channelName: null,
+      channelType: 'im',
+      text: 'and the staging one too?'
+    })
+    const recent = [
+      { ts: ts(300), userId: OWNER, userName: 'me', text: 'which deploy?' },
+      { ts: ts(200), userId: 'U0ASKER001', userName: 'asker', text: 'the prod one failed' },
+      { ts: dm.ts, userId: 'U0ASKER001', userName: 'asker', text: dm.text }
+    ]
+    const { subject, body } = slackIntakeHandoffMail(dm, { thread: [], recent })
+    expect(subject).toBe('Slack DM in direct message: and the staging one too?')
+    expect(body).toContain(
+      'Recent direct message conversation (oldest first, up to 20 messages):\n[me] which deploy?\n\n[asker] the prod one failed\n\n[asker] and the staging one too?'
+    )
+    expect(body).not.toContain('Full thread')
+    expect(body).toContain('a new chat after 3 quiet days')
+  })
+
   it('starts a new chat for a new thread and reuses the thread chat after', async () => {
     const fresh = port()
     expect(
       await handOffSlackMessage({
         message: reply,
-        thread,
+        context: { thread },
         bot: 'Taskcatcher',
         chatId: null,
         port: fresh
@@ -504,7 +568,7 @@ describe('Slack intake hand-off', () => {
     const reused = port({ 'chat-1': 'ok' })
     await handOffSlackMessage({
       message: reply,
-      thread,
+      context: { thread },
       bot: 'Taskcatcher',
       chatId: 'chat-1',
       port: reused
@@ -516,7 +580,7 @@ describe('Slack intake hand-off', () => {
     const gone = port({ 'chat-1': 'gone' })
     const result = await handOffSlackMessage({
       message: reply,
-      thread,
+      context: { thread },
       bot: 'Taskcatcher',
       chatId: 'chat-1',
       port: gone
@@ -526,7 +590,7 @@ describe('Slack intake hand-off', () => {
     await expect(
       handOffSlackMessage({
         message: reply,
-        thread,
+        context: { thread },
         bot: 'Taskcatcher',
         chatId: 'chat-1',
         port: port({ 'chat-1': 'error' })

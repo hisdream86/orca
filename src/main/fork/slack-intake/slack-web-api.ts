@@ -164,6 +164,19 @@ export class SlackWebApi implements SlackReadApi {
     return rawMessages(body.messages)
   }
 
+  /** The conversation's last `limit` top-level messages up to `latestTs`, oldest first. */
+  async recentHistory(channelId: string, latestTs: string, limit: number): Promise<SlackMessage[]> {
+    const body = await this.call('conversations.history', {
+      channel: channelId,
+      latest: latestTs,
+      inclusive: 'true',
+      limit: String(limit)
+    })
+    return rawMessages(body.messages)
+      .toReversed()
+      .map(({ ts, userId, userName, text }) => ({ ts, userId, userName, text }))
+  }
+
   /** The whole thread, root first, for the hand-off. */
   async threadMessages(channelId: string, threadTs: string, limit = 200): Promise<SlackMessage[]> {
     const body = await this.call('conversations.replies', {

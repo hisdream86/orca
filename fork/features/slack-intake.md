@@ -44,7 +44,7 @@ Rules for all three:
   DM moves its read-through point only once nothing read from it still waits.
 - **Skipped silently:** the owner's own messages, bot messages and excluded users (default
   `U01U66ZPHFG`, GitHub notifications), plus membership and channel-setting notices.
-- **Rate limits:** about 25 to 35 calls per tick at most (search is Tier 2, the rest Tier 3).
+- **Rate limits:** at most about 40 calls per tick (search is Tier 2, the rest Tier 3).
   A 429 ends the tick and waits out `Retry-After`. Any other error reading one thread, DM or kind
   skips it for this tick and shows in the status as the last error.
 
@@ -67,13 +67,20 @@ Limits of the thread-reply approach, all deterministic:
   Orca Cloud or webhook. With no sending agent, the request is the owner's.
 - **Content:** the subject is `Slack <kind> in <channel>: <summary>`, which titles a new chat. The
   body has `kind`, `channel` (id and name), `ts`, `thread_ts`, `permalink`, `author` and the text,
-  then the full thread (root first, as read with `conversations.replies`; long threads keep the
-  root and the newest replies).
-- **One bot chat per Slack thread.** The first message of a thread goes with `--chat new`; the chat
-  it lands in is remembered (`threadChats` in the state, `<channel>/<thread ts>`). Later messages in
-  that thread go to that chat. A DM's top-level messages count as one thread (keyed by the DM
-  channel); a thread inside a DM is its own. A thread quiet for 30 days starts a new chat. When the
-  remembered chat is gone (`bot_chat_not_found`), a new chat is started.
+  then its context:
+  - In a channel: the full thread (root first, as read with `conversations.replies`; long threads
+    keep the root and the newest replies).
+  - In a DM or group DM: the conversation's last 20 messages up to this one, oldest first
+    (`conversations.history` with `latest`), since DMs are rarely threaded. When the message is in
+    a thread inside the DM, that thread is added too.
+- **Which chat** (`threadChats` in the state). The first message of a group goes with
+  `--chat new`, and the chat it lands in is remembered; later messages of the group go to it. When
+  the remembered chat is gone (`bot_chat_not_found`), a new chat is started.
+  - **Channel thread:** one chat per Slack thread (`<channel>/<thread ts>`), kept for 30 quiet days.
+  - **DM or group DM:** one chat per conversation (`<channel>`), its threads included, so DM
+    messages don't each open a chat. The chat is reused while the conversation stays active: after
+    3 days with no hand-off from it, the next message starts a new chat. Each hand-off renews the
+    3 days.
 - **No bot, or a failed send:** the message is not passed (see Failures above), so it waits until
   the bot exists or the send works, then is skipped after 5 attempts.
 - Slack thread references (the [slack](slack.md) provider) are untouched; the bot can link a
@@ -167,9 +174,10 @@ They cover detection of each kind through a fake Slack API (mentions; thread rep
 the owner's post, never the root; DMs from their read-through points); dedupe across kinds (a
 mention that is also a reply in the owner's thread is handed off once); the bounded rotation; the
 poller's floor, per-tick cap, stop-at-failure and give-up, silent skips and read-through points;
-thread grouping (one chat per thread, a DM as one); the hand-off text, chat reuse and the
-new-chat fallback when a chat is gone; and that the Settings group reads and writes only the
-picked host's runtime. `slack-intake-bot-port.test.ts` sends through upstream's real
+thread grouping (one chat per channel thread; one per DM or group DM, its threads included, and
+a new one after 3 quiet days); the hand-off text (a DM's carries the recent conversation), chat
+reuse and the new-chat fallback when a chat is gone; and that the Settings group reads and writes
+only the picked host's runtime. `slack-intake-bot-port.test.ts` sends through upstream's real
 `orchestration.send` on a test runtime with a bot: a new chat, the same chat again, `bot_not_found`,
 and a new chat when the remembered one is gone. It is what fails if a release sync changes the
 receipt or the refusal codes the hand-off reads.
