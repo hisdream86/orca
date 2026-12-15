@@ -1,151 +1,244 @@
-# Fork notes
+# Orcastra fork guide
 
-This fork of [stablyai/orca](https://github.com/stablyai/orca) adds a few features on top of
-upstream. Fork code lives in its own modules. Upstream files are touched only at small, marked
-seams, so moving to each new upstream release tag mostly rebases cleanly (see
-[Syncing with upstream](#syncing-with-upstream-release-tags-only)).
+[hisdream86/orcastra](https://github.com/hisdream86/orcastra) is a fork of
+[stablyai/orca](https://github.com/stablyai/orca). It follows upstream only at **release tags**
+and adds its own features on top.
 
-Find every seam with:
+The goal is that moving to the next upstream release is a cheap, mostly clean rebase. To keep it
+that way:
+
+- Fork code lives in its own directories.
+- Upstream files are touched only at thin, marked **seams**.
+
+Read this whole file before changing code. Per-feature notes live in [`fork/features/`](fork/features/).
+
+| Feature                 | Marker        | Notes                                              |
+| ----------------------- | ------------- | -------------------------------------------------- |
+| Slack thread references | `fork(slack)` | [fork/features/slack.md](fork/features/slack.md)   |
+| Fork docs and tooling   | `fork(core)`  | This file; the seam in `AGENTS.md` is listed below |
+
+## Rules
+
+1. **Never open PRs against stablyai/orca or push upstream.** All PRs go to
+   `hisdream86/orcastra`, base `main`.
+2. **Fork code goes in fork directories**; see [Adding a fork feature](#adding-a-fork-feature).
+3. **Touch upstream files only at seams.** A seam is one import, one registration call or one
+   extension point, marked with a comment naming the feature: `// fork(<feature>)`, or
+   `{/* fork(<feature>) */}` in JSX, or `<!-- fork(<feature>) -->` in Markdown.
+   - Keep the upstream lines themselves unchanged where you can: add a line, wrap an argument, or
+     spread a prop after the upstream one, rather than rewriting the upstream expression.
+4. **Never reshape upstream types or settings.**
+   - Extend types from your fork module. For example, `WorkspaceAttachment['provider']` gets
+     `| ForkAttachmentProvider` from `src/shared/fork/slack/`.
+   - Store fork settings in your own file under the profile's `userData`, not in
+     `GlobalSettings`.
+   - Keep fork UI strings in your own catalog, not upstream's `en.json`.
+5. **Check against the release base, not the default.** Run
+   `pnpm check:changed --base="$(cat .fork-base)"`. The default base and `upstream/main` are not this
+   fork's base; see [Sync with upstream](#sync-with-upstream-release-tags-only).
+6. Upstream's own rules in `AGENTS.md` still apply: style guide, tests, never steal focus, and so on.
+
+## Adding a fork feature
+
+Pick a short kebab-case feature name, say `<feature>`. Then:
+
+1. **Put the code in fork directories**, one per layer you need:
+
+   | Layer    | Directory                          | Notes                                                             |
+   | -------- | ---------------------------------- | ----------------------------------------------------------------- |
+   | shared   | `src/shared/fork/<feature>/`       | Types, pure logic, node-only stores, IPC channel names, tests     |
+   | main     | `src/main/fork/<feature>/`         | IPC handlers; register them with one call (see below)             |
+   | preload  | `src/preload/fork/<feature>/`      | Extend `window.orcaFork`; never change upstream's `PreloadApi`    |
+   | renderer | `src/renderer/src/fork/<feature>/` | Components, hooks, `locales/en.json` string catalog               |
+   | cli      | `src/cli/fork/<feature>/`          | Specs, handlers and flag help, wrapped into upstream's registries |
+
+   Use the Slack feature as the working example for each pattern.
+   - **IPC:** main registers handlers eagerly with `registerFork<Feature>Handlers()`, called once in
+     `register-core-handlers.ts`. Channel names are prefixed `fork:<feature>:`.
+   - **Preload:** the preload adds a key to `window.orcaFork`, exposed by a side-effect import in
+     `src/preload/index.ts`. Declare its type with `declare global { interface Window … }` in the
+     shared fork module.
+   - **Settings:** read and write `<userData>/fork-<feature>-*.json` from main and the CLI, async and
+     atomic (temp file, then rename); main must not use sync fs. The Settings UI goes through the
+     preload bridge.
+   - **Strings:** keep a catalog in `src/renderer/src/fork/<feature>/locales/en.json`, read through
+     a small helper (`useSlackText()` in Slack's case). Do not call upstream's `t()` with fork keys,
+     because its catalog checks would require them in upstream's `en.json`.
+   - **CLI:** wrap upstream's spec list and handler group in their registry files, as Slack does in
+     `src/cli/specs/index.ts` and `reference-handler-group.ts`. Do not edit upstream handlers.
+   - **Tests:** keep them inside the fork directory, for example
+     `src/shared/fork/<feature>/*.test.ts`. Test only logic where a silent regression is costly, per
+     `AGENTS.md`.
+
+   **Shared fork extension points.** Two of them still live inside the Slack feature, because it was
+   the first:
+   - `window.orcaFork` is exposed **once**, by `src/preload/fork/slack/expose-fork-slack-api.ts`.
+     Its type, `OrcaForkApi`, is in `src/shared/fork/slack/slack-fork-api.ts`.
+     `contextBridge.exposeInMainWorld` cannot be called twice for one key.
+   - `ForkAttachmentProvider` (fork providers on `WorkspaceAttachment`) is in
+     `src/shared/fork/slack/fork-attachment-provider.ts`.
+
+   If your feature needs either one, first move it into `src/<layer>/fork/core/` in its own
+   `fork(core)` commit:
+   - one preload file that builds `orcaFork` from every feature's bridge, with `OrcaForkApi` as the
+     union of feature keys;
+   - or a provider list that features add to.
+
+   Then point the existing seams at the moved files and re-mark them `fork(core)`. Never call
+   `exposeInMainWorld('orcaFork', …)` from a second place.
+
+2. **Add the seams** in upstream files, each marked `fork(<feature>)`, and as few as possible.
+3. **Write `fork/features/<feature>.md`** with: what the feature adds, its layout, and a seam table
+   (upstream file → what to re-apply after a conflict). Add a row for it to the feature table above.
+4. **Keep the feature to one or a few commits**, so each sync replays little.
+5. **Verify** with typecheck, your fork tests and
+   `pnpm check:changed --base="$(cat .fork-base)" --maxWorkers=3`. Prove UI changes in a running
+   build (see [Build and run](#build-and-run)).
+
+`git grep -n "fork(<feature>)"` is the source of truth for a feature's seams. The table in its
+notes is a guide to what each seam does.
 
 ```sh
-git grep -n "fork(slack)" -- src ':!src/*/fork/**' ':!src/renderer/src/fork/**'
+git grep -n "fork(" -- ':!fork/' ':!FORK.md' ':!src/**/fork/**'   # every seam, all features
 ```
 
-## What the fork adds
+## Branches and pull requests
 
-### Slack thread references
+- `main` is `<release tag> + fork commits`. The tag it sits on is recorded in `.fork-base`.
+- Work on a feature branch from `main` and open a PR into `main` of **hisdream86/orcastra**.
+  PRs are merged with **rebase-merge**, which keeps `main` a short, linear stack on the tag.
 
-Slack message or thread permalinks can be linked to a workspace, next to reviews and issues.
+```sh
+git fetch origin
+git switch -c feat/<feature> origin/main
+# … commit …
+git push -u origin feat/<feature>
+gh pr create -R hisdream86/orcastra --base main --title "…" --body "…"
+```
 
-- **Parsing:** archive permalinks, reply links (`?thread_ts=`) and `app.slack.com/client/…/thread/…`
-  links all resolve to one reference per thread.
-  - The reference is stored as `provider: 'slack'`, `type: 'issue'`, `number: 0`,
-    `identifier: '<CHANNEL>/<thread ts>'`.
-  - No Slack API or token is used.
-- **Labels:** each reference has an optional user label, stored in its `title`.
-  - Cards and rows show the label instead of `C… · date` when one is set.
-- **Open in the Slack app:** a Slack host can be mapped to its team ID (`acme.slack.com -> T…`, or
-  the `E…` enterprise ID).
-  - With a mapping, clicks open `slack://channel?team&id&message&thread_ts`, which lands on the
-    thread pane.
-  - Otherwise the https link opens in the system browser, and Slack's page hands off to the app.
-- **Where to use it in the app:**
-  - Workspace context menu → **Add Slack Thread…**: paste a URL, with an optional label.
-  - Details dialog: rename or unlink a thread.
-  - Card hover row menu: Copy link, Edit label…, Unlink.
-  - Settings → Browser → **Slack workspaces**: host → team ID.
-- **CLI:**
-  - `orca reference add <slack-url> [--label <text>]`
-  - `orca reference label <slack-url> (--label <text> | --clear)`
-  - `orca reference list` shows labels as a third column.
-  - `orca reference slack-team list|set <host> <team-id>|remove <host>`
-- **Data:** labels are stored with the workspace's linked items, like any reference. Team IDs live
-  in `<userData>/fork-slack-team-ids.json`, beside Orca's settings rather than inside them.
-  - The app reads that file on each open. The Settings UI and the CLI both write it, atomically.
+`gh` defaults to the **parent** repository (stablyai/orca) for a fork, so always pass
+`-R hisdream86/orcastra`. Alternatively, run `gh repo set-default hisdream86/orcastra` once per
+clone. Never push to the `upstream` remote.
 
-## Layout
-
-All fork-only code lives in a `fork/slack/` directory per layer:
-
-| Layer    | Directory                      | Contents                                                                                                              |
-| -------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| shared   | `src/shared/fork/slack/`       | URL parser and deep link, provider type, reference hooks, team-ID file store, IPC channels, API type, tests           |
-| main     | `src/main/fork/slack/`         | IPC handlers: open in the Slack app, get and set team IDs                                                             |
-| preload  | `src/preload/fork/slack/`      | Exposes `window.orcaFork` (upstream's `window.api` and `PreloadApi` are untouched)                                    |
-| renderer | `src/renderer/src/fork/slack/` | Card badge, row menu, editor row, add form, context-menu item, settings group, own string catalog (`locales/en.json`) |
-| cli      | `src/cli/fork/slack/`          | Specs, flag help, handlers wrapping upstream's `reference` group, `slack-team` commands                               |
-
-Fork UI strings live in `src/renderer/src/fork/slack/locales/en.json` and are read through
-`useSlackText()`, not upstream's `t()`. Upstream's `en.json` and localization checks are therefore
-untouched. To translate them, add `<lang>.json` beside `en.json` and register it in
-`slack-text.ts`.
-
-## Seams (upstream files the fork edits)
-
-Each seam is marked `// fork(slack)` (or `{/* fork(slack) */}` in JSX). If a rebase conflicts on one,
-take upstream's side and re-apply the change described here.
-
-| Upstream file                                                                                       | What to re-apply                                                                                                                                      |
-| --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/shared/worktree/types.ts`                                                                      | Import `ForkAttachmentProvider`, then add `\| ForkAttachmentProvider` to `WorkspaceAttachment['provider']`                                            |
-| `src/shared/workspace-attachments/workspace-attachment-normalization.ts`                            | Accept `isForkAttachmentProvider(provider)`. Treat fork providers as identifier-keyed (`identifierKeyed`, 3 places)                                   |
-| `src/shared/workspace-attachments/workspace-attachments.ts`                                         | `workspaceAttachmentReferenceLabel`: return `forkReferenceLabel(item)` for fork providers                                                             |
-| `src/shared/workspace-attachments/workspace-reference-identity.ts`                                  | `parseReferenceRoute`: call `parseForkReferenceRoute` first. `getProvenWorkspaceReferenceIdentity`: return `forkReferenceIdentity` for fork providers |
-| `src/main/ipc/register-core-handlers/register-core-handlers.ts`                                     | Call `registerForkSlackHandlers()` in the eager block                                                                                                 |
-| `src/preload/index.ts`                                                                              | Side-effect import `./fork/slack/expose-fork-slack-api`                                                                                               |
-| `src/cli/specs/index.ts`                                                                            | Use `...withForkSlackReferenceSpecs(REFERENCE_COMMAND_SPECS)`                                                                                         |
-| `src/cli/references/reference-handler-group.ts`                                                     | Spread `...FORK_SLACK_REFERENCE_KEYS` into keys. Have `load` wrap `REFERENCE_HANDLERS` with `withForkSlackReferenceHandlers`                          |
-| `src/cli/discovery/command-scoped-flag-help.ts`                                                     | Return `forkSlackFlagHelp(command, flag) ?? …`                                                                                                        |
-| `src/cli/discovery/root-help-text-primary.ts`                                                       | Add one `reference label` help line                                                                                                                   |
-| `src/renderer/src/components/sidebar/workspace-card/metadata/WorktreeCardMetaBadges.tsx`            | Compute `issueItems` from `withoutSlackReferences(referenceItems)`. Render `<SlackReferenceBadge>` before the Jira stack                              |
-| `src/renderer/src/components/sidebar/workspace-card/metadata/WorktreeLinkedItemsField.tsx`          | Render `<SlackThreadReferenceForm>` after the composer. Use `SlackLinkedItemRow` for Slack items                                                      |
-| `src/renderer/src/components/sidebar/workspace-card/metadata/WorktreeMetaDialogDraft.tsx`           | Add an empty `focusField === 'slack'` branch in `onOpenAutoFocus`                                                                                     |
-| `src/renderer/src/components/sidebar/workspace-card/metadata/worktree-attachment-editing.ts`        | Add `slack: 'Slack'` provider label. Turn Slack permalinks into references in `parseWorkspaceAttachmentInput`                                         |
-| `src/renderer/src/components/sidebar/workspace-card/review/WorktreeCardLinkedItemsSection.tsx`      | Spread `{...slackRowActionsOverride(…)}` after the row's `actions` prop                                                                               |
-| `src/renderer/src/components/sidebar/workspace-card/review/WorktreeCardReferenceRow.tsx`            | Add `Slack: SlackIcon` to `PROVIDER_MARKS`                                                                                                            |
-| `src/renderer/src/components/sidebar/workspace-card/review/use-workspace-reference-link-actions.ts` | In `onOpenLink`, return early when `openSlackThreadLinkFromClick(…)` takes the click                                                                  |
-| `src/renderer/src/components/sidebar/workspace-card/review/workspace-reference-details.ts`          | `workspaceReferenceReview`: return null for fork providers                                                                                            |
-| `src/renderer/src/lib/workspace/search/worktrees/worktree-palette-evidence.ts`                      | Exclude fork providers from review evidence                                                                                                           |
-| `src/renderer/src/components/sidebar/workspace-actions/context-menu/WorktreeContextMenuPopup.tsx`   | Add `<AddSlackThreadMenuItem>` after "Edit Details…"                                                                                                  |
-| `src/renderer/src/components/settings/browser/BrowserPane.tsx`                                      | Render `<SlackTeamIdsSettingsGroup />` before the new-profile dialog                                                                                  |
-| `src/renderer/src/components/settings/browser/browser-pane-search.ts`                               | Add `getSlackTeamIdsSearchEntry()` to the combined entries                                                                                            |
-
-If upstream adds a provider switch that TypeScript flags as non-exhaustive, extend it the same way:
-treat `isForkAttachmentProvider(provider)` as an identifier-keyed task, like Linear or Jira.
-
-## Syncing with upstream (release tags only)
+## Sync with upstream (release tags only)
 
 The fork follows upstream **only at release tags** (`vX.Y.Z`), never `upstream/main` HEAD.
 
-- The fork's `main` always points exactly at the release tag it is based on. It carries no fork
-  commits.
-- Fork work lives on branches such as `feat/slack-thread-references`, rebased onto that tag. A PR
-  into `main` then shows only the fork commits.
+Release tags are **not on `upstream/main`**. A release is cut from upstream `main` plus a few
+cherry-picked fixes, so the tag commit sits on its own side branch. Never rebase onto
+`upstream/main` and never use it as a check base.
 
-Release tags are **not on `upstream/main`**. A release is cut from `main` plus a few cherry-picked
-fixes, so the tag commit sits on a side branch. Do not rebase onto `upstream/main` and do not
-compare against it. Always use the tag.
+`.fork-base` (committed, one line) names the tag `main` is currently built on. To move to a new
+release:
 
 ```sh
-TAG=v1.4.310                                    # the new release tag
+OLD=$(cat .fork-base)                       # e.g. v1.4.310
+NEW=v1.4.400                                # the new upstream release tag
 git fetch upstream --tags
-git push --force-with-lease origin "$TAG^{commit}":refs/heads/main   # fork main = the release, no fork commits
 git fetch origin
-git switch feat/slack-thread-references         # repeat for each fork branch
-git rebase --onto "$TAG" origin/main@{1}        # move the fork commits from the old release to the new one
-# On a conflict, open the file, keep upstream's change, re-apply the seam from the table above, then:
-git add <file> && git rebase --continue
-pnpm install --frozen-lockfile                  # the lockfile changes between releases
+git switch main && git reset --hard origin/main
+OLD_MAIN=$(git rev-parse main)              # needed to move open branches afterwards
+
+git rebase --onto "$NEW" "$OLD" main        # replay the fork commits onto the new release
+# On a conflict, keep upstream's change and re-apply the seam described in fork/features/<feature>.md.
+# Then: git add <file> && git rebase --continue
+
+echo "$NEW" > .fork-base
+git commit -m "chore(fork): base on $NEW" .fork-base
+
+pnpm install --frozen-lockfile              # the lockfile changes between releases
 pnpm tc:node && pnpm tc:web && pnpm tc:cli
-pnpm test src/shared/fork/slack/slack-thread-reference.test.ts
-pnpm check:changed --base="$TAG" --maxWorkers=3 # never the default base or upstream/main
-git push --force-with-lease origin feat/slack-thread-references
-# then rebuild the app (below); its version reads <tag version>-local.<time>.<commit>
+pnpm test src/shared/fork                   # every fork feature's tests
+pnpm check:changed --base="$NEW" --maxWorkers=3
+git push --force-with-lease=main:"$OLD_MAIN" origin main
+
+# Each open fork branch: move only its own commits onto the new main.
+git rebase --onto main "$OLD_MAIN" feat/<feature>
+git push --force-with-lease origin feat/<feature>
 ```
 
-`origin/main@{1}` is the old release, read from the local reflog before `git fetch origin` moved
-it. If that entry is gone, use the old tag (`git rebase --onto "$TAG" <old-tag>`). Keep each fork
-branch to a few commits; squash them if a rebase gets noisy.
+Then rebuild (below). The version reads `<new tag version>-local.<time>.<commit>`.
 
-## Building the macOS arm64 app locally
+If an `upstream` remote is missing, add it with
+`git remote add upstream https://github.com/stablyai/orca.git`.
+
+## Build and run
+
+### Prerequisites (macOS on Apple silicon)
+
+- **Node and pnpm** (pnpm through corepack is fine), then `pnpm install --frozen-lockfile`.
+- **Rust (cargo).** Packaging compiles Rust helpers; install it with rustup.
+- **Swift / Xcode Command Line Tools.** Upstream builds universal (x86_64 + arm64) Swift helpers.
+  Command Line Tools alone lack the x86_64 Swift compatibility libraries, so the universal helper
+  build fails.
+  - Build each helper once for this Mac's own arch with `--single-arch`:
+
+    ```sh
+    node config/scripts/native-build/macos/build-computer-macos.mjs
+    for h in keyboard-layout menu-bar notification-status process-footprint socket-owner; do
+      node config/scripts/native-build/macos/build-$h-macos.mjs --single-arch
+    done
+    ```
+
+  - Then build with `ORCA_REUSE_MACOS_NATIVE_HELPERS=1`, so `build:native` reuses them.
+- **The x64 pass is expected to fail.** Upstream packages x64 and arm64, and the x64 native npm
+  variants are not installed on an arm64 Mac.
+  - electron-builder packs arm64 first, so `dist/mac-arm64/Orca.app` (plus its zip and dmg) is
+    complete before the x64 pass fails with "requires native variants that are not installed".
+  - That error and the non-zero exit are expected.
+
+### Build
+
+This is the command that produced the current app:
 
 ```sh
-ORCA_REUSE_MACOS_NATIVE_HELPERS=1 pnpm run build:desktop && pnpm run build:native && pnpm run ensure:electron-runtime
+export ORCA_REUSE_MACOS_NATIVE_HELPERS=1
+pnpm run build:desktop && pnpm run build:native && pnpm run ensure:electron-runtime
 node --input-type=module -e "
 import { getLocalBuildIdentity } from './config/scripts/desktop-distribution/macos/build-mac-local.mjs'
 import { execFileSync } from 'node:child_process'
 const id = getLocalBuildIdentity()
-execFileSync('pnpm', ['exec','electron-builder','--config','config/electron-builder.config.cjs','--mac','--arm64'],
+console.log('local build version', id.version)
+execFileSync('pnpm', ['exec', 'electron-builder', '--config', 'config/electron-builder.config.cjs', '--mac', '--arm64'],
   { env: { ...process.env, ORCA_BUILD_COMMIT: id.commit, ORCA_LOCAL_BUILD_VERSION: id.version }, stdio: 'inherit' })"
 ```
 
-The app lands in `dist/mac-arm64/Orca.app`. The run then fails at the x64 pass when the x64 native
-npm variants are not installed; the arm64 output is already complete by then. Run it on its own
-profile so it never touches the installed Orca:
+The app lands in `dist/mac-arm64/Orca.app`. Its version reads
+`<package version>-local.<timestamp>.<commit>`; check it with:
 
 ```sh
-open -n dist/mac-arm64/Orca.app --args --user-data-dir="$HOME/Library/Application Support/orca-slack"
+/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' dist/mac-arm64/Orca.app/Contents/Info.plist
 ```
 
-To drive that profile's CLI, unset `ORCA_CLI_COMMAND` and `ORCA_CLI_HANDOFF`, set
-`ORCA_USER_DATA_PATH` to that folder, and run `dist/mac-arm64/Orca.app/Contents/Resources/bin/orca`.
+### Run next to the official Orca
+
+The fork build has **the same appId as the official Orca**, so the two would share a profile and
+an updater unless kept apart:
+
+- **Always launch it with its own `--user-data-dir`.** This doc uses the profile name `orcastra`:
+
+  ```sh
+  open -n dist/mac-arm64/Orca.app --args --user-data-dir="$HOME/Library/Application Support/orcastra"
+  ```
+
+- **Never use the in-app Update.** It installs the official build over this one.
+- **Keep it out of `/Applications`.** Run it from `dist/`, or copy it somewhere else, so it never
+  replaces or is replaced by the official app.
+- **To drive that profile's CLI:**
+  - unset `ORCA_CLI_COMMAND` and `ORCA_CLI_HANDOFF`, which hand off to the official CLI;
+  - set `ORCA_USER_DATA_PATH` to the same folder;
+  - run `dist/mac-arm64/Orca.app/Contents/Resources/bin/orca`.
+- **Before rebuilding, quit only that profile's instance.** Packaging replaces the bundle in
+  `dist/` that the instance runs from.
+
+Local note: the owner's existing profile is named `orca-slack` rather than `orcastra`. It works the
+same way; substitute its folder.
+
+## Fork seams of this guide (`fork(core)`)
+
+| Upstream file | What to re-apply                                                                         |
+| ------------- | ---------------------------------------------------------------------------------------- |
+| `AGENTS.md`   | The short "This repository is a fork" section near the top, pointing agents to this file |
+
+Files that are fork-only and never conflict: `FORK.md`, `.fork-base`, `fork/` (feature notes), and
+every `src/**/fork/` directory.
