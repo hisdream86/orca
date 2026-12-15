@@ -1,6 +1,7 @@
 import type { SlackIntakeSettings } from './slack-intake-settings'
 import type { SlackIntakeDetectInput } from './slack-intake-detect'
 import {
+  isSlackDirectConversation,
   slackMessageKey,
   slackThreadGroupKey,
   type SlackIntakeDetection,
@@ -11,6 +12,7 @@ import {
   compareSlackTs,
   slackTsFromMillis,
   slackTsSeconds,
+  SLACK_INTAKE_DM_CHAT_IDLE_MS,
   SLACK_INTAKE_THREAD_CHAT_LIMIT,
   SLACK_INTAKE_THREAD_CHAT_TTL_MS,
   withRecentOutcome,
@@ -88,6 +90,20 @@ export type SlackIntakeTickResult = {
 
 function errorText(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 500)
+}
+
+/** The chat a message's thread or DM conversation went to, unless a DM has been quiet too long. */
+export function slackIntakeChatFor(
+  state: Pick<SlackIntakeState, 'threadChats'>,
+  message: SlackIntakeMessage,
+  nowMs: number
+): string | null {
+  const chat = state.threadChats[slackThreadGroupKey(message)]
+  if (!chat) {
+    return null
+  }
+  const idle = nowMs - chat.at >= SLACK_INTAKE_DM_CHAT_IDLE_MS
+  return isSlackDirectConversation(message) && idle ? null : chat.chatId
 }
 
 function pruneThreadChats(
@@ -194,7 +210,7 @@ export async function runSlackIntakeTick(
     handedOff += 1
     const group = slackThreadGroupKey(message)
     try {
-      const result = await deps.handOff(message, state.threadChats[group]?.chatId ?? null)
+      const result = await deps.handOff(message, slackIntakeChatFor(state, message, nowMs))
       record(message, { ...result, action: 'handed-off' })
       advance(message)
       if (result.chatId) {
