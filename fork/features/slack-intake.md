@@ -55,6 +55,11 @@ headless orcad `orca serve` alike.
   - Settings → Automations → **Slack intake**: on/off, token, interval and max age, default project
     and channel → project map, agent and excluded users, then status with the last poll, last error
     and recent mentions (what was done, with an Open thread link).
+  - The group edits the host picked in the Settings host picker (badge "On <host>"): it calls the
+    same `forkSlackIntake.*` runtime RPC as the CLI with `callRuntimeRpc(target, …)`, so a paired
+    server's settings, token and poller are its own. A host whose runtime lacks the methods
+    (`method_not_found`, not an Orcastra build) shows a note and no controls. Hidden in the web
+    client.
   - CLI, against the runtime it targets (local, or a paired server with `--environment`):
 
     ```sh
@@ -75,9 +80,8 @@ headless orcad `orca serve` alike.
 | Layer    | Directory                             | Contents                                                                                                       |
 | -------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | shared   | `src/shared/fork/slack-intake/`       | Settings, state, poller tick, classification and prompts, project matching, hand-off over a port, files, tests |
-| main     | `src/main/fork/slack-intake/`         | Slack Web API client, sealed token store, runtime adapter, service loop and lock, control, IPC, RPC methods    |
-| preload  | `src/preload/fork/slack-intake/`      | The `slackIntake` bridge on `window.orcaFork` (exposed by `fork/core`)                                         |
-| renderer | `src/renderer/src/fork/slack-intake/` | Settings group, search entry, own string catalog (`locales/en.json`)                                           |
+| main     | `src/main/fork/slack-intake/`         | Slack Web API client, sealed token store, runtime adapter, service loop and lock, control, RPC methods         |
+| renderer | `src/renderer/src/fork/slack-intake/` | Settings group, host RPC client, host scope context, search entry, own string catalog (`locales/en.json`)      |
 | cli      | `src/cli/fork/slack-intake/`          | Specs, flag help, handlers and handler group for `orca slack-intake`                                           |
 
 The hand-off talks to the runtime only through `SlackIntakeWorkspacePort`
@@ -96,33 +100,35 @@ upstream's change and re-apply the seam.
 git grep -n "fork(slack-intake)" -- ':!fork/' ':!FORK.md' ':!src/**/fork/**'
 ```
 
-| Upstream file                                                                     | What to re-apply                                                                                                                      |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/main/core-desktop/desktop-core-deferred-maintenance.ts`                      | Call `scheduleForkSlackIntakeStart(runtime, providerMaintenanceReady, isQuitting)` (desktop and Electron serve)                       |
-| `src/main/orcad/host-runtime/orcad-runtime-attachments.ts`                        | End of `startOrcadManagedRuntimeReleases`: import and call `startForkSlackIntake(runtime)` (orcad serve and the desktop backend host) |
-| `src/main/orcad/host-runtime/orcad-schedulers.ts`                                 | `\|\| forkSlackIntakeKeepsHostBusy()` in `orcadSchedulersKeepHostBusy`, so idle exit waits while polling                              |
-| `src/main/ipc/register-core-handlers/register-core-handlers.ts`                   | Call `registerForkSlackIntakeHandlers()` in the eager block                                                                           |
-| `src/main/runtime/rpc/methods/rpc-method-registry.ts`                             | Spread `...FORK_SLACK_INTAKE_METHODS` into `SERVICE_RPC_METHODS`                                                                      |
-| `src/main/runtime/rpc/methods/lazy-rpc-method-groups.ts`                          | A `group(['forkSlackIntake.'], …)` loading `FORK_SLACK_INTAKE_METHODS`                                                                |
-| `src/main/runtime/rpc/dispatch/rpc-params-type-parity.ts`                         | Add `\| ForkSlackIntakeUncataloguedRpcMethod` to `UncataloguedMethod`                                                                 |
-| `src/main/runtime/rpc/callers/teammate-method-classes.json`                       | The five `forkSlackIntake.*` names under `refused` (JSON has no comments; teammates may never call them)                              |
-| `src/shared/rpc-contract/rpc-params-catalog.generated.ts`                         | Generated: on conflict take upstream's, then run `pnpm run generate:rpc-params-catalog`                                               |
-| `src/cli/specs/index.ts`                                                          | Append `...FORK_SLACK_INTAKE_SPECS`                                                                                                   |
-| `src/cli/dispatch/handler-group-manifest.ts`                                      | Add `FORK_SLACK_INTAKE_HANDLER_GROUP` to `HANDLER_GROUPS`                                                                             |
-| `src/cli/discovery/command-scoped-flag-help.ts`                                   | `forkSlackIntakeFlagHelp(command, flag) ??` in the fork chain                                                                         |
-| `src/cli/discovery/root-help-text-primary.ts`                                     | One `slack-intake` help line                                                                                                          |
-| `src/renderer/src/components/settings/automations/AutomationsSettingsPane.tsx`    | Render `<SlackIntakeSettingsGroup />` after the last group                                                                            |
-| `src/renderer/src/components/settings/automations/automations-settings-search.ts` | Add `getSlackIntakeSearchEntry()` to the entries                                                                                      |
+| Upstream file                                                                             | What to re-apply                                                                                                                      |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/main/core-desktop/desktop-core-deferred-maintenance.ts`                              | Call `scheduleForkSlackIntakeStart(runtime, providerMaintenanceReady, isQuitting)` (desktop and Electron serve)                       |
+| `src/main/orcad/host-runtime/orcad-runtime-attachments.ts`                                | End of `startOrcadManagedRuntimeReleases`: import and call `startForkSlackIntake(runtime)` (orcad serve and the desktop backend host) |
+| `src/main/orcad/host-runtime/orcad-schedulers.ts`                                         | `\|\| forkSlackIntakeKeepsHostBusy()` in `orcadSchedulersKeepHostBusy`, so idle exit waits while polling                              |
+| `src/main/runtime/rpc/methods/rpc-method-registry.ts`                                     | Spread `...FORK_SLACK_INTAKE_METHODS` into `SERVICE_RPC_METHODS`                                                                      |
+| `src/main/runtime/rpc/methods/lazy-rpc-method-groups.ts`                                  | A `group(['forkSlackIntake.'], …)` loading `FORK_SLACK_INTAKE_METHODS`                                                                |
+| `src/main/runtime/rpc/dispatch/rpc-params-type-parity.ts`                                 | Add `\| ForkSlackIntakeUncataloguedRpcMethod` to `UncataloguedMethod`                                                                 |
+| `src/main/runtime/rpc/callers/teammate-method-classes.json`                               | The five `forkSlackIntake.*` names under `refused` (JSON has no comments; teammates may never call them)                              |
+| `src/shared/rpc-contract/rpc-params-catalog.generated.ts`                                 | Generated: on conflict take upstream's, then run `pnpm run generate:rpc-params-catalog`                                               |
+| `src/cli/specs/index.ts`                                                                  | Append `...FORK_SLACK_INTAKE_SPECS`                                                                                                   |
+| `src/cli/dispatch/handler-group-manifest.ts`                                              | Add `FORK_SLACK_INTAKE_HANDLER_GROUP` to `HANDLER_GROUPS`                                                                             |
+| `src/cli/discovery/command-scoped-flag-help.ts`                                           | `forkSlackIntakeFlagHelp(command, flag) ??` in the fork chain                                                                         |
+| `src/cli/discovery/root-help-text-primary.ts`                                             | One `slack-intake` help line                                                                                                          |
+| `src/renderer/src/components/settings/automations/AutomationsSettingsPane.tsx`            | Render `<SlackIntakeSettingsGroup />` after the last group                                                                            |
+| `src/renderer/src/components/settings/automations/automations-settings-search.ts`         | Add `getSlackIntakeSearchEntry()` to the entries                                                                                      |
+| `src/renderer/src/components/settings/page/settings-setup-workflow-section-renderers.tsx` | Wrap `<AutomationsSettingsPane …>` in `<SlackIntakeHostScopeProvider value={model.settingsHostScope}>`                                |
 
 ## Tests
 
 ```sh
 pnpm test src/shared/fork/slack-intake/slack-intake.test.ts
+pnpm test src/renderer/src/fork/slack-intake/SlackIntakeSettingsGroup.test.tsx
 ```
 
 They cover the poller window, watermark, dedup ledger, per-tick cap, stop-at-failure and give-up,
 exclusions and max age; classification; project matching; the related-workspace lookup and
-creation through a mocked port; and the setup order (agent after setup, also when setup fails).
+creation through a mocked port; the setup order (agent after setup, also when setup fails); and
+that the Settings group reads and writes only the picked host's runtime.
 The census tests that the RPC and CLI seams must keep passing are
 `teammate-rules.test.ts`, `lazy-rpc-method-registry.test.ts` and
 `handler-group-manifest.test.ts`, plus `generate-rpc-params-catalog.mjs --check`.
