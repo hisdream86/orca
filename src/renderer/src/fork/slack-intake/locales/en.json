@@ -5,7 +5,7 @@
   "enabled": "Watch Slack mentions",
   "enabledDescription": "Poll Slack for new mentions and hand each one to an agent. The first poll starts from now.",
   "token": "Slack user token",
-  "tokenDescription": "A user token (xoxp-…) with search:read and history scopes. Verified with Slack, then sealed with this computer's secret store.",
+  "tokenDescription": "A user token (xoxp-…) with search:read and history scopes. Verified with Slack, then sealed with the host's secret store.",
   "tokenSaved": "Saved for {{owner}}",
   "tokenNotSaved": "No token saved",
   "tokenPlaceholder": "xoxp-…",
@@ -33,5 +33,8 @@
   "lastError": "Last error: {{error}}",
   "noRecent": "No mentions handled yet.",
   "openThread": "Open thread",
-  "unavailable": "Slack intake settings are only available in the desktop app. Use `orca slack-intake` on a server."
+  "editingHost": "On {{host}}",
+  "loading": "Loading…",
+  "hostMissing": "{{host}} has no Slack intake. Its runtime needs an Orcastra build.",
+  "hostReadFailed": "Couldn’t load Slack intake from {{host}}."
 }

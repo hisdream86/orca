@@ -19,6 +19,8 @@ import { getSettingsHostServerName, type SettingsRenderContext } from './setting
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+// fork(slack-intake): the Slack intake group edits the host picked in Settings.
+import { SlackIntakeHostScopeProvider } from '@/fork/slack-intake/slack-intake-host-scope'
 
 export function renderOrcaAccountSettingsSection(
   context: SettingsRenderContext,
@@ -201,7 +203,13 @@ export function renderAutomationsSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('automations')}
     >
       {view.isSectionMounted('automations') ? (
-        <AutomationsSettingsPane settings={model.settings} updateSettings={model.updateSettings} />
+        // fork(slack-intake): hand the picked host to the Slack intake group.
+        <SlackIntakeHostScopeProvider value={model.settingsHostScope}>
+          <AutomationsSettingsPane
+            settings={model.settings}
+            updateSettings={model.updateSettings}
+          />
+        </SlackIntakeHostScopeProvider>
       ) : null}
     </SettingsSection>
   )

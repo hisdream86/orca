@@ -7,7 +7,6 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { slackThreadReference } from '../../../../shared/fork/slack/slack-thread-url'
 import type { SlackCardSettings } from '../../../../shared/fork/slack/slack-card-settings'
 import type { ForkSlackApi } from '../../../../shared/fork/slack/slack-fork-api'
-import type { ForkSlackIntakeApi } from '../../../../shared/fork/slack-intake/slack-intake-fork-api'
 import { resetSlackCardSettingsForTests } from './slack-card-settings-client'
 import { SlackThreadCardRows } from './SlackThreadCardRows'
 
@@ -35,17 +34,7 @@ function installApi(settings: SlackCardSettings, openInApp: boolean) {
       return () => undefined
     }
   }
-  const unused = async (): Promise<never> => {
-    throw new Error('not used by card rows')
-  }
-  const slackIntake: ForkSlackIntakeApi = {
-    status: unused,
-    configure: unused,
-    setToken: unused,
-    clearToken: unused,
-    pollNow: unused
-  }
-  window.orcaFork = { slack: api, slackIntake }
+  window.orcaFork = { slack: api }
   return { api, changed: (next: SlackCardSettings) => act(() => notify?.(next)) }
 }
 

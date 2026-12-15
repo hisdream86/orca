@@ -18,7 +18,7 @@ export type SlackIntakeStatus = {
   state: Omit<SlackIntakeState, 'handled' | 'failures'>
 }
 
-/** Operations shared by the desktop Settings bridge, the RPC methods and so the CLI. */
+/** Operations behind the runtime RPC methods, so behind Settings and the CLI alike. */
 export type SlackIntakeControl = {
   status: () => Promise<SlackIntakeStatus>
   /** Unknown or malformed fields are ignored; ownerUserId and teamUrl only come from auth.test. */

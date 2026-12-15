@@ -1,13 +1,4 @@
-/** IPC between the fork's preload bridge and main; never part of upstream's channel lists. */
-export const FORK_SLACK_INTAKE_IPC = {
-  status: 'fork:slack-intake:status',
-  configure: 'fork:slack-intake:configure',
-  setToken: 'fork:slack-intake:setToken',
-  clearToken: 'fork:slack-intake:clearToken',
-  pollNow: 'fork:slack-intake:pollNow'
-} as const
-
-/** Runtime RPC methods (CLI and paired clients); refused to teammates, as unlisted methods are. */
+/** Runtime RPC methods (CLI and Settings, local or paired); refused to teammates, as unlisted methods are. */
 export const FORK_SLACK_INTAKE_RPC = {
   status: 'forkSlackIntake.status',
   configure: 'forkSlackIntake.configure',

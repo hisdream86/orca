@@ -63,7 +63,8 @@ Pick a short kebab-case feature name, say `<feature>`. Then:
      shared fork module.
    - **Settings:** read and write `<userData>/fork-<feature>-*.json` from main and the CLI, async and
      atomic (temp file, then rename); main must not use sync fs. The Settings UI goes through the
-     preload bridge.
+     preload bridge, unless the setting belongs to a runtime: then it calls the feature's runtime
+     RPC on the host picked in Settings (`settingsHostScope`), as Slack intake does.
    - **Strings:** keep a catalog in `src/renderer/src/fork/<feature>/locales/en.json`, read through
      a small helper (`useSlackText()` in Slack's case). Do not call upstream's `t()` with fork keys,
      because its catalog checks would require them in upstream's `en.json`. The helper passes the
