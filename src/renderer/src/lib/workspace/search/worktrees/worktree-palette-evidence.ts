@@ -1,5 +1,5 @@
-// fork(slack): fork-only reference providers.
-import { isForkAttachmentProvider } from '../../../../../../shared/fork/slack/fork-attachment-provider'
+// fork(core): fork-only reference providers.
+import { isForkAttachmentProvider } from '../../../../../../shared/fork/core/fork-attachment-provider'
 import { translate } from '@/i18n/i18n'
 import {
   composePaletteEvidence,

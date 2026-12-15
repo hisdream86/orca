@@ -38,9 +38,9 @@ All fork-only code lives in a `fork/slack/` directory per layer:
 
 | Layer    | Directory                      | Contents                                                                                                              |
 | -------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| shared   | `src/shared/fork/slack/`       | URL parser and deep link, provider type, reference hooks, team-ID file store, IPC channels, API type, tests           |
+| shared   | `src/shared/fork/slack/`       | URL parser and deep link, reference hooks, team-ID file store, IPC channels, API type, tests                          |
 | main     | `src/main/fork/slack/`         | IPC handlers: open in the Slack app, get and set team IDs                                                             |
-| preload  | `src/preload/fork/slack/`      | Exposes `window.orcaFork` (upstream's `window.api` and `PreloadApi` are untouched)                                    |
+| preload  | `src/preload/fork/slack/`      | The `slack` bridge on `window.orcaFork`, exposed by `fork/core` (upstream's `window.api` is untouched)                |
 | renderer | `src/renderer/src/fork/slack/` | Card badge, row menu, editor row, add form, context-menu item, settings group, own string catalog (`locales/en.json`) |
 | cli      | `src/cli/fork/slack/`          | Specs, flag help, handlers wrapping upstream's `reference` group, `slack-team` commands                               |
 
@@ -50,6 +50,9 @@ untouched. To translate them, add `<lang>.json` beside `en.json` and register it
 `slack-text.ts`.
 
 ## Seams
+
+The provider type, its import lines and the `window.orcaFork` exposer are shared `fork(core)`
+seams, listed in [FORK.md](../../FORK.md#shared-fork-seams-forkcore).
 
 `git grep -n "fork(slack)"` is the source of truth for this feature's seams. The table below is a
 guide: what each seam does, and what to re-apply when a rebase conflicts on it. If a rebase
@@ -61,12 +64,10 @@ git grep -n "fork(slack)" -- ':!fork/' ':!FORK.md' ':!src/**/fork/**'
 
 | Upstream file                                                                                       | What to re-apply                                                                                                                                      |
 | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/shared/worktree/types.ts`                                                                      | Import `ForkAttachmentProvider`, then add `\| ForkAttachmentProvider` to `WorkspaceAttachment['provider']`                                            |
 | `src/shared/workspace-attachments/workspace-attachment-normalization.ts`                            | Accept `isForkAttachmentProvider(provider)`. Treat fork providers as identifier-keyed (`identifierKeyed`, 3 places)                                   |
 | `src/shared/workspace-attachments/workspace-attachments.ts`                                         | `workspaceAttachmentReferenceLabel`: return `forkReferenceLabel(item)` for fork providers                                                             |
 | `src/shared/workspace-attachments/workspace-reference-identity.ts`                                  | `parseReferenceRoute`: call `parseForkReferenceRoute` first. `getProvenWorkspaceReferenceIdentity`: return `forkReferenceIdentity` for fork providers |
 | `src/main/ipc/register-core-handlers/register-core-handlers.ts`                                     | Call `registerForkSlackHandlers()` in the eager block                                                                                                 |
-| `src/preload/index.ts`                                                                              | Side-effect import `./fork/slack/expose-fork-slack-api`                                                                                               |
 | `src/cli/specs/index.ts`                                                                            | Use `...withForkSlackReferenceSpecs(REFERENCE_COMMAND_SPECS)`                                                                                         |
 | `src/cli/references/reference-handler-group.ts`                                                     | Spread `...FORK_SLACK_REFERENCE_KEYS` into keys. Have `load` wrap `REFERENCE_HANDLERS` with `withForkSlackReferenceHandlers`                          |
 | `src/cli/discovery/command-scoped-flag-help.ts`                                                     | Return `forkSlackFlagHelp(command, flag) ?? …`                                                                                                        |
