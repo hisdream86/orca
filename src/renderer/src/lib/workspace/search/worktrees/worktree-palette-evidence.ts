@@ -1,3 +1,5 @@
+// fork(slack): fork-only reference providers.
+import { isForkAttachmentProvider } from '../../../../../../shared/fork/slack/fork-attachment-provider'
 import { translate } from '@/i18n/i18n'
 import {
   composePaletteEvidence,
@@ -229,7 +231,12 @@ export function buildWorktreePortEvidence(
 export function buildWorktreeAttachmentEvidence(
   item: WorkspaceAttachment
 ): PaletteComposedEvidence | null {
-  if (item.type !== 'issue' && item.provider !== 'linear' && item.provider !== 'jira') {
+  if (
+    item.type !== 'issue' &&
+    item.provider !== 'linear' &&
+    item.provider !== 'jira' &&
+    !isForkAttachmentProvider(item.provider) // fork(slack)
+  ) {
     return buildWorktreeReviewEvidence({
       provider: item.provider,
       number: item.number,

@@ -1,3 +1,6 @@
+// fork(slack): fork-only reference providers.
+import { isForkAttachmentProvider } from '../fork/slack/fork-attachment-provider'
+import { forkReferenceLabel } from '../fork/slack/slack-workspace-reference'
 import { getWorkspaceReferenceIdentity } from './workspace-reference-identity'
 import {
   WORKSPACE_ATTACHMENT_NUMBER_SLOTS,
@@ -50,6 +53,10 @@ export function workspaceAttachmentReferenceLabel(
   >,
   formats: WorkspaceAttachmentLabelFormats = ENGLISH_ATTACHMENT_LABELS
 ): string {
+  // fork(slack): fork providers label themselves.
+  if (isForkAttachmentProvider(item.provider)) {
+    return forkReferenceLabel(item)
+  }
   if (item.provider === 'linear' || item.provider === 'jira') {
     return item.identifier ?? item.linearIdentifier ?? item.jiraIdentifier ?? `#${item.number}`
   }

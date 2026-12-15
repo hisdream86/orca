@@ -1,3 +1,5 @@
+// fork(slack): Slack workspaces settings group.
+import { SlackTeamIdsSettingsGroup } from '@/fork/slack/SlackTeamIdsSettingsGroup'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -399,6 +401,9 @@ export function BrowserPane({
           ) : null}
         </SettingsGroup>
       ) : null}
+
+      {/* fork(slack): Slack host -> team ID mapping. */}
+      <SlackTeamIdsSettingsGroup />
 
       <BrowserNewProfileDialog open={newProfileDialogOpen} onOpenChange={setNewProfileDialogOpen} />
     </div>

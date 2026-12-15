@@ -1,3 +1,9 @@
+// fork(slack): fork-only reference providers.
+import { isForkAttachmentProvider } from '../fork/slack/fork-attachment-provider'
+import {
+  forkReferenceIdentity,
+  parseForkReferenceRoute
+} from '../fork/slack/slack-workspace-reference'
 import { parseJiraIssueUrl, JIRA_ISSUE_KEY_PATTERN } from '../jira/jira-issue-url'
 import { parseLinearIssueInput, parseLinearIssueUrlIntent } from '../linear/links'
 import { getTaskSourceCacheScope } from '../work-items/task-source-context'
@@ -90,6 +96,11 @@ function parseReferenceRoute(
   providerHint: WorkspaceAttachment['provider'] | undefined,
   input: string
 ): WorkspaceAttachment {
+  // fork(slack): fork providers parse their own links first.
+  const forkReference = parseForkReferenceRoute(url, providerHint, input)
+  if (forkReference) {
+    return forkReference
+  }
   const linear = parseLinearIssueUrlIntent(url.href)
   if (linear) {
     url.pathname = `/${linear.organizationUrlKey.toLowerCase()}/issue/${linear.identifier}`
@@ -222,6 +233,10 @@ export function getProvenWorkspaceReferenceIdentity(item: WorkspaceAttachment): 
           ? parsed.identifier === identifier?.toUpperCase()
           : parsed.number === item.number)
       ) {
+        // fork(slack): fork providers prove identity by their own key.
+        if (isForkAttachmentProvider(parsed.provider)) {
+          return forkReferenceIdentity(parsed)
+        }
         const url = new URL(parsed.url!)
         // These hosts route case-insensitively; stored URLs keep the user's casing.
         const path = CASE_INSENSITIVE_PATH_PROVIDERS.has(parsed.provider)

@@ -1,3 +1,5 @@
+// fork(slack): fork-only reference providers.
+import { isForkAttachmentProvider } from '../../../../../../shared/fork/slack/fork-attachment-provider'
 import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
@@ -136,6 +138,10 @@ export function workspaceReferenceReview(
   item: WorkspaceAttachment,
   details: WorkspaceReferenceDetails | undefined
 ): WorktreeCardPrDisplay | null {
+  // fork(slack): fork providers are never reviews.
+  if (isForkAttachmentProvider(item.provider)) {
+    return null
+  }
   if (item.provider === 'linear' || item.provider === 'jira' || item.type === 'issue') {
     return null
   }
