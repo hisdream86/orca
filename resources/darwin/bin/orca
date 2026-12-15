@@ -12,6 +12,11 @@ function real_file() {
 	done
 	echo "$(cd -P "$(dirname "$source")" >/dev/null 2>&1 && pwd)/$(basename "$source")"
 }
+# fork(branding): `orcastra` always targets Orcastra; from another app's terminal, drop that session's env.
+if [ "$(basename "${BASH_SOURCE[0]}")" = orcastra ] && [ -n "${ORCA_CLI_COMMAND:-}" ] &&
+	[[ $(real_file "$ORCA_CLI_COMMAND") != */Orcastra.app/* ]]; then
+	unset "${!ORCA_@}"
+fi
 SESSION_CLI="${ORCA_CLI_COMMAND:-}"
 if [[ $SESSION_CLI == /* ]] && [ "${ORCA_CLI_HANDOFF:-}" != "$SESSION_CLI" ] &&
 	[ -f "$SESSION_CLI" ] && [ -x "$SESSION_CLI" ] &&
@@ -39,7 +44,7 @@ if [ -z "$APP_PATH" ]; then
 fi
 
 CONTENTS="$APP_PATH/Contents"
-ELECTRON="$CONTENTS/MacOS/Orca"
+ELECTRON="$CONTENTS/MacOS/Orcastra" # fork(branding)
 CLI="$CONTENTS/Resources/app.asar.unpacked/out/cli/index.js"
 
 export ORCA_NODE_OPTIONS="${NODE_OPTIONS-}"

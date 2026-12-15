@@ -12,10 +12,11 @@ that way:
 
 Read this whole file before changing code. Per-feature notes live in [`fork/features/`](fork/features/).
 
-| Feature                 | Marker        | Notes                                              |
-| ----------------------- | ------------- | -------------------------------------------------- |
-| Slack thread references | `fork(slack)` | [fork/features/slack.md](fork/features/slack.md)   |
-| Fork docs and tooling   | `fork(core)`  | This file; the seam in `AGENTS.md` is listed below |
+| Feature                 | Marker           | Notes                                                  |
+| ----------------------- | ---------------- | ------------------------------------------------------ |
+| Slack thread references | `fork(slack)`    | [fork/features/slack.md](fork/features/slack.md)       |
+| Orcastra app identity   | `fork(branding)` | [fork/features/branding.md](fork/features/branding.md) |
+| Fork docs and tooling   | `fork(core)`     | This file; the seam in `AGENTS.md` is listed below     |
 
 ## Rules
 
@@ -44,13 +45,14 @@ Pick a short kebab-case feature name, say `<feature>`. Then:
 
 1. **Put the code in fork directories**, one per layer you need:
 
-   | Layer    | Directory                          | Notes                                                             |
-   | -------- | ---------------------------------- | ----------------------------------------------------------------- |
-   | shared   | `src/shared/fork/<feature>/`       | Types, pure logic, node-only stores, IPC channel names, tests     |
-   | main     | `src/main/fork/<feature>/`         | IPC handlers; register them with one call (see below)             |
-   | preload  | `src/preload/fork/<feature>/`      | Extend `window.orcaFork`; never change upstream's `PreloadApi`    |
-   | renderer | `src/renderer/src/fork/<feature>/` | Components, hooks, `locales/en.json` string catalog               |
-   | cli      | `src/cli/fork/<feature>/`          | Specs, handlers and flag help, wrapped into upstream's registries |
+   | Layer    | Directory                          | Notes                                                               |
+   | -------- | ---------------------------------- | ------------------------------------------------------------------- |
+   | shared   | `src/shared/fork/<feature>/`       | Types, pure logic, node-only stores, IPC channel names, tests       |
+   | main     | `src/main/fork/<feature>/`         | IPC handlers; register them with one call (see below)               |
+   | preload  | `src/preload/fork/<feature>/`      | Extend `window.orcaFork`; never change upstream's `PreloadApi`      |
+   | renderer | `src/renderer/src/fork/<feature>/` | Components, hooks, `locales/en.json` string catalog                 |
+   | cli      | `src/cli/fork/<feature>/`          | Specs, handlers and flag help, wrapped into upstream's registries   |
+   | build    | `config/fork/<feature>/`           | Packaging overrides applied over upstream's electron-builder config |
 
    Use the Slack feature as the working example for each pattern.
    - **IPC:** main registers handlers eagerly with `registerFork<Feature>Handlers()`, called once in
@@ -99,7 +101,7 @@ Pick a short kebab-case feature name, say `<feature>`. Then:
 notes is a guide to what each seam does.
 
 ```sh
-git grep -n "fork(" -- ':!fork/' ':!FORK.md' ':!src/**/fork/**'   # every seam, all features
+git grep -n "fork(" -- ':!fork/' ':!FORK.md' ':!src/**/fork/**' ':!config/fork/**'   # every seam, all features
 ```
 
 ## Branches and pull requests
@@ -183,7 +185,7 @@ If an `upstream` remote is missing, add it with
   - Then build with `ORCA_REUSE_MACOS_NATIVE_HELPERS=1`, so `build:native` reuses them.
 - **The x64 pass is expected to fail.** Upstream packages x64 and arm64, and the x64 native npm
   variants are not installed on an arm64 Mac.
-  - electron-builder packs arm64 first, so `dist/mac-arm64/Orca.app` (plus its zip and dmg) is
+  - electron-builder packs arm64 first, so `dist/mac-arm64/Orcastra.app` (plus its zip and dmg) is
     complete before the x64 pass fails with "requires native variants that are not installed".
   - That error and the non-zero exit are expected.
 
@@ -203,36 +205,41 @@ execFileSync('pnpm', ['exec', 'electron-builder', '--config', 'config/electron-b
   { env: { ...process.env, ORCA_BUILD_COMMIT: id.commit, ORCA_LOCAL_BUILD_VERSION: id.version }, stdio: 'inherit' })"
 ```
 
-The app lands in `dist/mac-arm64/Orca.app`. Its version reads
+The app lands in `dist/mac-arm64/Orcastra.app`. Its version reads
 `<package version>-local.<timestamp>.<commit>`; check it with:
 
 ```sh
-/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' dist/mac-arm64/Orca.app/Contents/Info.plist
+/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' dist/mac-arm64/Orcastra.app/Contents/Info.plist
 ```
 
 ### Run next to the official Orca
 
-The fork build has **the same appId as the official Orca**, so the two would share a profile and
-an updater unless kept apart:
+The fork builds as its own app, **Orcastra** (`com.hisdream86.orcastra`), with its own profile,
+lock, CLI command and URL scheme, and with the updater off. Details and the reasoning are in
+[fork/features/branding.md](fork/features/branding.md).
 
-- **Always launch it with its own `--user-data-dir`.** This doc uses the profile name `orcastra`:
+- **Just open it.** No flags are needed; its profile is `~/Library/Application Support/orcastra`.
 
   ```sh
-  open -n dist/mac-arm64/Orca.app --args --user-data-dir="$HOME/Library/Application Support/orcastra"
+  open dist/mac-arm64/Orcastra.app
   ```
 
-- **Never use the in-app Update.** It installs the official build over this one.
-- **Keep it out of `/Applications`.** Run it from `dist/`, or copy it somewhere else, so it never
-  replaces or is replaced by the official app.
-- **To drive that profile's CLI:**
-  - unset `ORCA_CLI_COMMAND` and `ORCA_CLI_HANDOFF`, which hand off to the official CLI;
-  - set `ORCA_USER_DATA_PATH` to the same folder;
-  - run `dist/mac-arm64/Orca.app/Contents/Resources/bin/orca`.
-- **Before rebuilding, quit only that profile's instance.** Packaging replaces the bundle in
-  `dist/` that the instance runs from.
+  `--user-data-dir` still works for extra profiles.
 
-Local note: the owner's existing profile is named `orca-slack` rather than `orcastra`. It works the
-same way; substitute its folder.
+- **It never updates itself.** "Check for Updates" reports no update; rebuild to move to a new
+  release.
+- **Install it anywhere,** `/Applications` included: it has its own bundle id and never replaces,
+  or is replaced by, `Orca.app`.
+- **CLI:** Settings → "Install CLI in PATH" creates `/usr/local/bin/orcastra`, next to the official
+  `/usr/local/bin/orca`. In Orcastra's own terminals `orca` also means Orcastra.
+- **Links:** Orcastra opens `orcastra://…` links; `orca://…` links go to the official app.
+- **Keychain:** macOS asks once whether Orcastra may use the `orca Safe Storage` key; allow it.
+  Both apps share that key, so copied profiles and `~/.orca` credentials keep working.
+- **Before rebuilding, quit Orcastra.** Packaging replaces the bundle in `dist/` that it runs from.
+
+Local note: the owner's existing fork profile is `~/Library/Application Support/orca-slack`.
+Orcastra leaves it alone; to move its data over, see
+[Use your existing fork profile](fork/features/branding.md#use-your-existing-fork-profile).
 
 ## Fork seams of this guide (`fork(core)`)
 
@@ -240,5 +247,5 @@ same way; substitute its folder.
 | ------------- | ---------------------------------------------------------------------------------------- |
 | `AGENTS.md`   | The short "This repository is a fork" section near the top, pointing agents to this file |
 
-Files that are fork-only and never conflict: `FORK.md`, `.fork-base`, `fork/` (feature notes), and
-every `src/**/fork/` directory.
+Files that are fork-only and never conflict: `FORK.md`, `.fork-base`, `fork/` (feature notes),
+`config/fork/`, and every `src/**/fork/` directory.

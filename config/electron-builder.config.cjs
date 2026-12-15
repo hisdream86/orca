@@ -1310,3 +1310,4 @@ function findInstalledMacSigningIdentity(keychainFile) {
   } catch {}
   return null
 }
+module.exports = require('./fork/branding/electron-builder-branding.cjs')(module.exports) // fork(branding)
