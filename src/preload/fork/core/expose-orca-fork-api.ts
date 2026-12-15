@@ -1,10 +1,12 @@
 import { contextBridge } from 'electron'
 import type { OrcaForkApi } from '../../../shared/fork/core/orca-fork-api'
 import { forkSlackBridge } from '../slack/fork-slack-bridge'
+import { forkCoderTunnelBridge } from '../coder-tunnel/fork-coder-tunnel-bridge'
 
 /** The only place `window.orcaFork` is exposed; exposeInMainWorld cannot be called twice for one key. */
 const orcaFork: OrcaForkApi = {
-  slack: forkSlackBridge
+  slack: forkSlackBridge,
+  coderTunnel: forkCoderTunnelBridge
 }
 
 if (process.contextIsolated) {

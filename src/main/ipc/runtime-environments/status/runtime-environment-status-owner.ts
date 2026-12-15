@@ -39,6 +39,8 @@ import {
 import { pairedRuntimeConnectionToken } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { sharedHostEnvironment } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
 import { isTeammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
+// fork(coder-tunnel): open the Coder port-forward before probing.
+import { ensureForkCoderTunnel } from '../../../fork/coder-tunnel/coder-tunnel-gate'
 
 const statusListeners = new Set<(snapshot: RuntimeHostStatusSnapshot) => void>()
 
@@ -131,6 +133,15 @@ export function createRuntimeEnvironmentStatusOwner(
       }
       signal.throwIfAborted()
     }
+    // fork(coder-tunnel): a tunnel that is not up answers for the server, with its own reason.
+    const coderTunnel = await ensureForkCoderTunnel(environment.id, signal)
+    if (coderTunnel) {
+      return runtimeHostStatusFailure(coderTunnel.code, coderTunnel.message)
+    }
+    if (!isCurrent()) {
+      return runtimeEnvironmentChangedFailure(environment, 'status.get')
+    }
+    signal.throwIfAborted()
     evidence = captureRuntimeEnvironmentCapabilityEvidence(environment.id, connection)
     let response: RuntimeHostStatusResponse
     try {

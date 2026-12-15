@@ -72,6 +72,8 @@ import { registerLazySecondaryIpcHandlers } from './lazy-secondary-ipc-handlers'
 import { registerLazySetupIpcHandlers } from './lazy-setup-ipc-handlers'
 // fork(slack): fork-only IPC handlers.
 import { registerForkSlackHandlers } from '../../fork/slack/register-fork-slack-handlers'
+// fork(coder-tunnel): Settings bridge for Coder port-forward tunnels.
+import { registerForkCoderTunnelHandlers } from '../../fork/coder-tunnel/register-fork-coder-tunnel-handlers'
 
 let registration: Promise<void> | null = null
 
@@ -119,6 +121,7 @@ export async function registerCoreHandlers(
     registerBunAotRuntimeHandlers(store)
     registerWslDistroUnregisteredHandler()
     registerForkSlackHandlers() // fork(slack)
+    registerForkCoderTunnelHandlers() // fork(coder-tunnel)
     registerLazyRareIpcHandlers(store)
     registerLazySetupIpcHandlers(store, codexAccounts, keybindings)
     registerLazyCodexAccountHandlers(codexAccounts, () => store.getSettings())
