@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import type { AppIdentity } from '../../../shared/app-lifecycle/identity/app-identity'
+import { FORK_APP_ID, FORK_APP_NAME } from '../../../shared/fork/branding/branding' // fork(branding)
 
-const BASE_APP_NAME = 'Orca'
-const BASE_APP_USER_MODEL_ID = 'com.stablyai.orca'
+const BASE_APP_NAME = FORK_APP_NAME // fork(branding)
+const BASE_APP_USER_MODEL_ID = FORK_APP_ID // fork(branding)
 const MAX_LABEL_LENGTH = 80
 
 export type DevInstanceIdentity = AppIdentity & {

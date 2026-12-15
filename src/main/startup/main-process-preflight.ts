@@ -17,6 +17,7 @@ import {
   installDevParentWatchdog,
   patchPackagedProcessPath
 } from './configure-process'
+import { applyForkBrandingStartup } from '../fork/branding/fork-branding-startup' // fork(branding)
 import * as serveUpdateHandoff from '../updater/serve-update-handoff'
 import {
   installUncaughtExceptionQuitGuard,
@@ -195,6 +196,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   // Register before spawning so CLI/relay-shared tree killing can reach main's gate and breadcrumbs.
   installMainProcessTreeKillGate()
   configureDevUserDataPath(isDev)
+  applyForkBrandingStartup(isDev) // fork(branding)
   configureOrcaUserDataPathEnv()
   // #16761: install the lazy environment accessor immediately after userData selection or early resolves can throw/memoize the wrong profile.
   setAppEnvironment(new ElectronAppEnvironment())

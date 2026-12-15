@@ -4,6 +4,7 @@ import {
   writeStartupDiagnosticLine,
   type StartupDiagnosticSink
 } from '../diagnostics/startup-diagnostics'
+import { toUpstreamOrcaUrl } from '../../../shared/fork/branding/branding' // fork(branding)
 
 export const SINGLE_INSTANCE_LOCK_FAILURE_MESSAGE =
   '[single-instance] Another Orca instance is already running for this userData profile; exiting this launch after requesting the existing window. If no Orca process is running, this may be an Electron/macOS single-instance lock failure.'
@@ -25,7 +26,7 @@ export function acquireSingleInstanceLock(
   if (!app.requestSingleInstanceLock()) {
     return false
   }
-  app.on('second-instance', (_event, argv) => onSecondInstance(argv))
+  app.on('second-instance', (_event, argv) => onSecondInstance(argv.map(toUpstreamOrcaUrl))) // fork(branding)
   return true
 }
 
