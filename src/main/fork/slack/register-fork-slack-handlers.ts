@@ -5,6 +5,7 @@ import {
   writeSlackTeamIds
 } from '../../../shared/fork/slack/slack-team-ids-store'
 import { slackThreadAppDeepLink } from '../../../shared/fork/slack/slack-thread-url'
+import { registerForkSlackCardSettingsHandlers } from './fork-slack-card-settings'
 
 type IpcRegistrar = Pick<typeof ipcMain, 'handle'>
 
@@ -31,4 +32,5 @@ export function registerForkSlackHandlers(ipc: IpcRegistrar = ipcMain): void {
   ipc.handle(FORK_SLACK_IPC.setTeamIds, (_event, teamIds: unknown) =>
     writeSlackTeamIds(userData(), teamIds)
   )
+  registerForkSlackCardSettingsHandlers(ipc)
 }

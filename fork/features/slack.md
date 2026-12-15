@@ -22,27 +22,43 @@ Slack message or thread permalinks can be linked to a workspace, next to reviews
   - Workspace context menu → **Add Slack Thread…**: paste a URL, with an optional label.
   - Details dialog: rename or unlink a thread.
   - Card hover row menu: Copy link, Edit label…, Unlink.
-  - Settings → Browser → **Slack workspaces**: host → team ID.
+  - **Card rows:** each linked thread is a row on the sidebar workspace card, after the agent rows,
+    with the Slack icon and the label (or `C… · date`).
+    - Click opens it like the hover row: the Slack app, else the https link.
+    - Right-click or `⋯`: Copy link, Edit label…, Unlink from workspace.
+    - Up to 3 rows; past that, 2 rows plus **+N more**, which expands in place (**Show fewer**
+      folds it again).
+    - Rows render where agent rows can: not on compact or one-line cards, and not when the card
+      settings hide agents. They render whether or not the workspace has agents.
+    - The card's Slack badge and its hover list stay as they are. The badge is one icon, it is the
+      hover's trigger, and it is the only Slack mark on cards that cannot show rows; so the rows
+      add no second count or badge, and the badge is not hidden when rows show.
+  - Settings → Browser → **Slack workspaces**: host → team ID, and the
+    **Show Slack threads on workspace cards** switch (default on; off is badge-only).
 - **CLI:**
   - `orca reference add <slack-url> [--label <text>]`
   - `orca reference label <slack-url> (--label <text> | --clear)`
   - `orca reference list` shows labels as a third column.
   - `orca reference slack-team list|set <host> <team-id>|remove <host>`
+  - `orca reference slack-rows get|set <on|off>`: the card-rows switch.
 - **Data:** labels are stored with the workspace's linked items, like any reference. Team IDs live
   in `<userData>/fork-slack-team-ids.json`, beside Orca's settings rather than inside them.
   - The app reads that file on each open. The Settings UI and the CLI both write it, atomically.
+  - The card-rows switch lives in `<userData>/fork-slack-settings.json`
+    (`{ "showThreadsOnCards": true }`). Main watches userData for it, so a CLI write updates open
+    windows at once.
 
 ## Layout
 
 All fork-only code lives in a `fork/slack/` directory per layer:
 
-| Layer    | Directory                      | Contents                                                                                                              |
-| -------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| shared   | `src/shared/fork/slack/`       | URL parser and deep link, reference hooks, team-ID file store, IPC channels, API type, tests                          |
-| main     | `src/main/fork/slack/`         | IPC handlers: open in the Slack app, get and set team IDs                                                             |
-| preload  | `src/preload/fork/slack/`      | The `slack` bridge on `window.orcaFork`, exposed by `fork/core` (upstream's `window.api` is untouched)                |
-| renderer | `src/renderer/src/fork/slack/` | Card badge, row menu, editor row, add form, context-menu item, settings group, own string catalog (`locales/en.json`) |
-| cli      | `src/cli/fork/slack/`          | Specs, flag help, handlers wrapping upstream's `reference` group, `slack-team` commands                               |
+| Layer    | Directory                      | Contents                                                                                                                         |
+| -------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| shared   | `src/shared/fork/slack/`       | URL parser and deep link, reference hooks, team-ID and card-settings file stores, IPC channels, API type, tests                  |
+| main     | `src/main/fork/slack/`         | IPC handlers: open in the Slack app, get and set team IDs and card settings, settings file watch                                 |
+| preload  | `src/preload/fork/slack/`      | The `slack` bridge on `window.orcaFork`, exposed by `fork/core` (upstream's `window.api` is untouched)                           |
+| renderer | `src/renderer/src/fork/slack/` | Card badge, card rows, row menu, editor row, add form, context-menu item, settings group, own string catalog (`locales/en.json`) |
+| cli      | `src/cli/fork/slack/`          | Specs, flag help, handlers wrapping upstream's `reference` group, `slack-team` and `slack-rows` commands                         |
 
 Fork UI strings live in `src/renderer/src/fork/slack/locales/en.json` and are read through
 `useSlackText()`, not upstream's `t()`. Upstream's `en.json` and localization checks are therefore
@@ -76,6 +92,7 @@ git grep -n "fork(slack)" -- ':!fork/' ':!FORK.md' ':!src/**/fork/**'
 | `src/renderer/src/components/sidebar/workspace-card/metadata/WorktreeLinkedItemsField.tsx`          | Render `<SlackThreadReferenceForm>` after the composer. Use `SlackLinkedItemRow` for Slack items                                                      |
 | `src/renderer/src/components/sidebar/workspace-card/metadata/WorktreeMetaDialogDraft.tsx`           | Add an empty `focusField === 'slack'` branch in `onOpenAutoFocus`                                                                                     |
 | `src/renderer/src/components/sidebar/workspace-card/metadata/worktree-attachment-editing.ts`        | Add `slack: 'Slack'` provider label. Turn Slack permalinks into references in `parseWorkspaceAttachmentInput`                                         |
+| `src/renderer/src/components/sidebar/workspace-card/template/card-element-registry.ts`              | Spread `...withForkSlackCardRows(CARD_ACTIVITY_PARTS)`: the `Agents` part also draws the Slack card rows                                              |
 | `src/renderer/src/components/sidebar/workspace-card/review/WorktreeCardLinkedItemsSection.tsx`      | Spread `{...slackRowActionsOverride(…)}` after the row's `actions` prop                                                                               |
 | `src/renderer/src/components/sidebar/workspace-card/review/WorktreeCardReferenceRow.tsx`            | Add `Slack: SlackIcon` to `PROVIDER_MARKS`                                                                                                            |
 | `src/renderer/src/components/sidebar/workspace-card/review/use-workspace-reference-link-actions.ts` | In `onOpenLink`, return early when `openSlackThreadLinkFromClick(…)` takes the click                                                                  |
@@ -91,5 +108,6 @@ treat `isForkAttachmentProvider(provider)` as an identifier-keyed task, like Lin
 ## Tests
 
 ```sh
-pnpm test src/shared/fork/slack/slack-thread-reference.test.ts
+pnpm test src/shared/fork/slack src/renderer/src/fork/slack
+pnpm fixtures:shot 'fork/slack/SlackThreadCardRows' --theme both   # card rows in a real card
 ```

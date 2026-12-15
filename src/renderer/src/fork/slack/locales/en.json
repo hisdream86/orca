@@ -21,7 +21,7 @@
   "moreActions": "More Slack actions",
   "settingsTitle": "Slack workspaces",
   "settingsDescription": "Open linked Slack threads in the Slack app. Map each workspace host to its team ID (starts with T).",
-  "settingsKeywords": "slack, team id, thread, deep link",
+  "settingsKeywords": "slack, team id, thread, deep link, workspace card, sidebar, rows",
   "invalidHost": "Enter a host like acme.slack.com.",
   "invalidTeam": "Enter a team ID like T0123ABCD.",
   "removeHost": "Remove {{host}}",
@@ -29,5 +29,12 @@
   "teamLabel": "Team ID",
   "hostPlaceholder": "acme.slack.com",
   "teamPlaceholder": "T0123ABCD",
-  "add": "Add"
+  "add": "Add",
+  "cardRowsLabel": "Linked Slack threads",
+  "moreThreads": "+{{count}} more",
+  "fewerThreads": "Show fewer",
+  "linkCopied": "Slack link copied",
+  "linkCopyFailed": "Failed to copy link",
+  "cardRowsTitle": "Show Slack threads on workspace cards",
+  "cardRowsDescription": "List linked Slack threads under each workspace card, after its agent rows. Off shows only the Slack badge."
 }
