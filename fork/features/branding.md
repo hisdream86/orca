@@ -17,8 +17,8 @@ no `--user-data-dir` flag, and the official updater can never replace it.
 | CLI on PATH (macOS)    | `/usr/local/bin/orca`                | `/usr/local/bin/orcastra`                                               |
 | URL scheme             | `orca://`                            | `orcastra://`                                                           |
 | dmg artifact           | `orca-macos-<arch>.dmg`              | `orcastra-macos-<arch>.dmg`                                             |
-| App and Dock icon      | Black tile, white Orca mark          | Same mark on a violet tile with an amber badge (top left)               |
-| Menu bar icon          | Orca mark template                   | Same template with a small dot at the top right                         |
+| App and Dock icon      | Black tile, white Orca mark          | "Ensemble O": Orca's fin and eye breaking out of an amber O, navy tile  |
+| Menu bar icon          | Orca mark template                   | The same O-and-fin mark as a template                                   |
 | UI copy                | "Orca"                               | "Orcastra" where it names this app; official services keep their names  |
 
 ### Decisions
@@ -76,20 +76,26 @@ no `--user-data-dir` flag, and the official updater can never replace it.
     `setForkUiBrandingEnabled(true)`.
   - The few hardcoded names outside i18n are thin seams: the main window title, the tray tooltip
     and the "still running in the tray" notification title.
-- **Icon.** `config/fork/branding/icon/generate-orcastra-icons.mjs` derives every icon from
-  upstream's compiled `resources/build/icon.icns` and its tray templates. It keeps Orca's mark and
-  look, recolors the tile violet and adds an amber badge. For the menu bar template it adds a
-  small dot at the top right. Its output, committed under `resources/fork/branding/`:
-  - `orcastra.icns`: the bundle icon (Dock, Finder, About), set through `mac.icon` in the build
-    overlay.
-  - `orcastra-256.png`: the runtime "Classic" icon (window and Dock tile, the Settings preview),
-    in place of `resources/icon.png`.
-  - `orcastra-1024.png`: a preview copy; it is not packaged.
-  - `orcastra-menu-barTemplate{,@2x}.png`: the macOS menu bar icon.
+- **Icon: "Ensemble O".** Orca's fin and eye (upstream's MIT `logo.svg` strokes) break out of an
+  amber calligraphic O. The O is thick at the lower left like Orca's tail and tapers to a baton
+  point: the circle of agents the app conducts. It sits on a deep navy macOS tile (the 824/1024
+  grid) with upstream's glossy white shading. The owner picked it from three concepts; the other
+  two were a baton with a motion swish and a leap over a five-line staff.
+  - Sources: `config/fork/branding/icon/orcastra-icon.svg` (app tile) and
+    `orcastra-menu-barTemplate.svg` (black-on-transparent template, 44x28).
+  - `generate-orcastra-icons.mjs` renders them with headless Google Chrome (no window; `CHROME`
+    overrides the binary) and builds the icns with `iconutil`. The 16 to 64 px slots crop to the
+    tile, as upstream trims its small slots. It needs macOS, and no ImageMagick or Xcode.
+  - Its output, committed under `resources/fork/branding/`:
+    - `orcastra.icns`: the bundle icon (Dock, Finder, About), set through `mac.icon` in the
+      build overlay.
+    - `orcastra-256.png`: the runtime "Classic" icon (window and Dock tile, the Settings
+      preview), in place of `resources/icon.png`.
+    - `orcastra-1024.png`: a preview copy; it is not packaged.
+    - `orcastra-menu-barTemplate{,@2x}.png`: the macOS menu bar icon.
 
-  Rerun the generator when upstream changes its icon. It needs macOS (`iconutil`) and no
-  ImageMagick or Xcode. Upstream's alternate icons (Watercolor, Blue) and imported custom icons
-  are unchanged.
+  Edit the SVGs, then rerun the generator. Upstream's alternate icons (Watercolor, Blue) and
+  imported custom icons are unchanged.
 
 ### What is separate and what is shared
 
@@ -132,15 +138,15 @@ using it in place with `open -n dist/mac-arm64/Orcastra.app --args --user-data-d
 
 ## Layout
 
-| Layer  | Path                                                    | Contents                                                                   |
-| ------ | ------------------------------------------------------- | -------------------------------------------------------------------------- |
-| shared | `src/shared/fork/branding/branding.ts`                  | Name, app id, userData folder, CLI name, URL scheme, `toUpstreamOrcaUrl()` |
-| main   | `src/main/fork/branding/fork-branding-startup.ts`       | Pins userData to `orcastra`; rewrites `orcastra://` in argv and `open-url` |
-| main   | `src/main/fork/branding/fork-updater-setup.ts`          | `ForkUpdaterSetup`: the disabled updater                                   |
-| shared | `src/shared/fork/branding/fork-ui-copy.ts`              | `brandForkUiCopy()` and the i18next post-processor for UI copy             |
-| build  | `config/fork/branding/electron-builder-branding.cjs`    | appId, productName, protocol, `publish: null`, dmg name, icon              |
-| build  | `config/fork/branding/icon/generate-orcastra-icons.mjs` | Generates the icons below from upstream's icon                             |
-| assets | `resources/fork/branding/`                              | `orcastra.icns`, `orcastra-256.png`, `orcastra-1024.png`, tray templates   |
+| Layer  | Path                                                 | Contents                                                                   |
+| ------ | ---------------------------------------------------- | -------------------------------------------------------------------------- |
+| shared | `src/shared/fork/branding/branding.ts`               | Name, app id, userData folder, CLI name, URL scheme, `toUpstreamOrcaUrl()` |
+| main   | `src/main/fork/branding/fork-branding-startup.ts`    | Pins userData to `orcastra`; rewrites `orcastra://` in argv and `open-url` |
+| main   | `src/main/fork/branding/fork-updater-setup.ts`       | `ForkUpdaterSetup`: the disabled updater                                   |
+| shared | `src/shared/fork/branding/fork-ui-copy.ts`           | `brandForkUiCopy()` and the i18next post-processor for UI copy             |
+| build  | `config/fork/branding/electron-builder-branding.cjs` | appId, productName, protocol, `publish: null`, dmg name, icon              |
+| build  | `config/fork/branding/icon/`                         | Icon SVG sources and `generate-orcastra-icons.mjs`, which renders them     |
+| assets | `resources/fork/branding/`                           | `orcastra.icns`, `orcastra-256.png`, `orcastra-1024.png`, tray templates   |
 
 `electron-builder-branding.cjs` repeats the constants of `branding.ts` (a `.cjs` build file cannot
 import TypeScript); change both together.
