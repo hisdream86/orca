@@ -4,11 +4,17 @@ import type {
 } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { RpcAnyMethodDeclaration } from '../core'
 import type { ALL_RPC_METHODS } from '../methods/rpc-method-registry'
+// fork(slack-intake): fork method params live in the fork, not the shared catalog.
+import type { ForkSlackIntakeUncataloguedRpcMethod } from '../../../../shared/fork/slack-intake/slack-intake-ipc-channels'
 
 type RegisteredMethod = (typeof ALL_RPC_METHODS)[number]
 
 // These schemas reach into src/main and have no shared catalog entry.
-type UncataloguedMethod = 'emulator.install' | 'orchestration.send' | 'orchestration.taskUpdate'
+type UncataloguedMethod =
+  | 'emulator.install'
+  | 'orchestration.send'
+  | 'orchestration.taskUpdate'
+  | ForkSlackIntakeUncataloguedRpcMethod // fork(slack-intake)
 
 type IsAny<T> = 0 extends 1 & T ? true : false
 

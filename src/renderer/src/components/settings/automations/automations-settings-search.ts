@@ -1,6 +1,8 @@
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
+// fork(slack-intake): Slack intake search entry.
+import { getSlackIntakeSearchEntry } from '@/fork/slack-intake/slack-intake-search'
 
 export const getAutomationsSettingsSearchEntries = createLocalizedCatalog(() => [
   {
@@ -18,5 +20,6 @@ export const getAutomationsSettingsSearchEntries = createLocalizedCatalog(() => 
       ...translateSearchKeyword('auto.components.settings.automations.keywordAgent', 'agent'),
       ...translateSearchKeyword('auto.components.settings.automations.keywordRuns', 'runs')
     ]
-  }
+  },
+  getSlackIntakeSearchEntry() // fork(slack-intake)
 ])

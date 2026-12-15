@@ -44,6 +44,8 @@ import { PROFILE_STATE_COMMAND_SPECS } from './profile-state'
 import { REFERENCE_COMMAND_SPECS } from './reference'
 // fork(slack): fork commands and flags on top of upstream's reference specs.
 import { withForkSlackReferenceSpecs } from '../fork/slack/slack-reference-specs'
+// fork(slack-intake): `orca slack-intake` commands.
+import { FORK_SLACK_INTAKE_SPECS } from '../fork/slack-intake/slack-intake-specs'
 import { PORTS_COMMAND_SPECS } from './ports'
 import { PLUGIN_AUTHORING_COMMAND_SPECS, PLUGIN_RUNTIME_COMMAND_SPECS } from './plugin'
 import { PAIR_COMMAND_SPECS } from './pair'
@@ -104,5 +106,6 @@ export const COMMAND_SPECS: CommandSpec[] = [
   ...PLUGIN_VIEW_COMMAND_SPECS,
   ...PLUGIN_INSTALL_COMMAND_SPECS,
   ...PAIR_COMMAND_SPECS,
-  ...WINDOW_COMMAND_SPECS
+  ...WINDOW_COMMAND_SPECS,
+  ...FORK_SLACK_INTAKE_SPECS // fork(slack-intake)
 ]

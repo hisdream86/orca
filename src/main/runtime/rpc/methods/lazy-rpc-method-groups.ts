@@ -30,6 +30,13 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     ]
   }),
   group(['updater.'], async () => (await import('./updater/updater')).UPDATER_METHODS),
+  // fork(slack-intake): `orca slack-intake` methods.
+  group(
+    ['forkSlackIntake.'],
+    async () =>
+      (await import('../../../fork/slack-intake/slack-intake-rpc-methods'))
+        .FORK_SLACK_INTAKE_METHODS
+  ),
   group(['aiVault.'], async () => (await import('./history/ai-vault')).AI_VAULT_METHODS),
   group(['preflight.'], async () => (await import('./preflight/preflight')).PREFLIGHT_METHODS),
   group(

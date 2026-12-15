@@ -7,6 +7,8 @@ import { startWorkspaceCleanupRunner } from '../../workspaces/cleanup/workspace-
 import { getWorkspaceCleanupRunner } from '../../workspaces/cleanup/workspace-cleanup-runner-registry'
 import { orcadAutomationsKeepHostBusy, startOrcadAutomations } from './orcad-automations'
 import type { OrcadUsageClients } from './orcad-usage-service'
+// fork(slack-intake): an active Slack intake poller keeps the host up.
+import { forkSlackIntakeKeepsHostBusy } from '../../fork/slack-intake/slack-intake-active'
 
 /** The host's own background jobs: automation schedules and workspace cleanup rules. */
 export function startOrcadSchedulers(
@@ -29,6 +31,7 @@ export function orcadSchedulersKeepHostBusy(runtime: OrcaRuntimeService, store: 
   return (
     runtime.agentCliAutoUpdate().loaded?.installing() === true ||
     orcadAutomationsKeepHostBusy(store) ||
-    getWorkspaceCleanupRunner(runtime)?.isRunning() === true
+    getWorkspaceCleanupRunner(runtime)?.isRunning() === true ||
+    forkSlackIntakeKeepsHostBusy() // fork(slack-intake)
   )
 }
