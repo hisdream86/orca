@@ -129,6 +129,9 @@ export async function startOrcadManagedRuntimeReleases(runtime: OrcaRuntimeServi
     await import('../../runtime/rpc/methods/host-management/managed-runtime-install')
   reclaimManagedRuntimeReleasesAtLaunch(runtime)
   startManagedRuntimeAutoUpdates()
+  // fork(slack-intake): poll Slack mentions on this host once it serves.
+  const { startForkSlackIntake } = await import('../../fork/slack-intake/start-fork-slack-intake')
+  startForkSlackIntake(runtime)
 }
 
 export function registerOrcadRuntimeShutdownSteps(

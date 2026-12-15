@@ -1,5 +1,7 @@
 // fork(slack): fork-only flag help.
 import { forkSlackFlagHelp } from '../fork/slack/slack-reference-specs'
+// fork(slack-intake): fork-only flag help.
+import { forkSlackIntakeFlagHelp } from '../fork/slack-intake/slack-intake-specs'
 import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/computer/computer-wait-timeout'
 
 // File focus differs from terminal create's shared --focus help.
@@ -293,5 +295,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
 
 export function formatCommandScopedFlagHelp(command: string, flag: string): string | undefined {
   // fork(slack): fork flags first, then upstream's.
-  return forkSlackFlagHelp(command, flag) ?? COMMAND_SCOPED_FLAG_HELP[command]?.[flag]
+  return (
+    forkSlackFlagHelp(command, flag) ??
+    forkSlackIntakeFlagHelp(command, flag) ?? // fork(slack-intake)
+    COMMAND_SCOPED_FLAG_HELP[command]?.[flag]
+  )
 }

@@ -10,6 +10,8 @@ import { SERVE_PAIRING_HANDLER_GROUPS } from '../server/serve-pairing-handler-gr
 import { PLUGIN_HANDLER_GROUPS } from '../plugins/plugin-handler-groups'
 import { HOST_HANDLER_GROUPS } from '../hosts/host-handler-groups'
 import { WORKTREE_HANDLER_GROUPS } from '../workspaces/worktree-handler-groups'
+// fork(slack-intake): `orca slack-intake` commands.
+import { FORK_SLACK_INTAKE_HANDLER_GROUP } from '../fork/slack-intake/slack-intake-handler-group'
 
 export type HandlerGroup = {
   name: string
@@ -22,6 +24,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   JIRA_HANDLER_GROUP,
   LINEAR_HANDLER_GROUP,
   REFERENCE_HANDLER_GROUP,
+  FORK_SLACK_INTAKE_HANDLER_GROUP, // fork(slack-intake)
   {
     name: 'core',
     keys: ['claude-teams', 'open', 'serve', 'status'],

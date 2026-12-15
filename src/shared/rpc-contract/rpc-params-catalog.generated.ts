@@ -1902,6 +1902,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'folderWorkspace.list': null,
   'folderWorkspace.show': FolderWorkspaceSelector,
   'folderWorkspace.update': FolderWorkspaceUpdate,
+  'forkSlackIntake.clearToken': null,
+  'forkSlackIntake.pollNow': null,
+  'forkSlackIntake.status': null,
   'git.abortMerge': GitAbortOperation,
   'git.abortRebase': GitAbortOperation,
   'git.atRiskLocalFiles': WorktreeSelectorOfGitCoreParams,
@@ -2636,6 +2639,8 @@ export const RPC_PARAMS_BY_METHOD = {
 // graph reaches into src/main. Listing them keeps the gap visible instead of absent.
 export const RPC_METHODS_WITHOUT_SHARED_PARAMS: readonly string[] = [
   'emulator.install',
+  'forkSlackIntake.configure',
+  'forkSlackIntake.setToken',
   'orchestration.send',
   'orchestration.taskUpdate'
 ]
