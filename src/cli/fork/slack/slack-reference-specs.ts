@@ -42,6 +42,24 @@ const FORK_SLACK_SPECS: CommandSpec[] = [
     usage: 'orca reference slack-team remove <host> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'host'],
     positionalArgs: ['host']
+  },
+  {
+    path: ['reference', 'slack-rows', 'get'],
+    summary: 'Show whether linked Slack threads appear as rows on workspace cards',
+    usage: 'orca reference slack-rows get [--json]',
+    allowedFlags: [...GLOBAL_FLAGS]
+  },
+  {
+    path: ['reference', 'slack-rows', 'set'],
+    summary: 'Show or hide linked Slack threads as rows on workspace cards',
+    usage: 'orca reference slack-rows set <on|off> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'state'],
+    positionalArgs: ['state'],
+    notes: [
+      'On by default. Off leaves only the card’s Slack badge and its hover list.',
+      'Saved in this profile’s userData (fork-slack-settings.json); open windows update at once.'
+    ],
+    examples: ['orca reference slack-rows set off']
   }
 ]
 
@@ -76,6 +94,9 @@ const FORK_SLACK_FLAG_HELP: Record<string, Record<string, string>> = {
     key: '--key <key>            Opaque key from reference list',
     label: '--label <text>         New display label',
     clear: '--clear                Remove the label and show channel · date again'
+  },
+  'reference slack-rows set': {
+    state: '--state <on|off>       Show linked Slack threads as workspace card rows'
   }
 }
 

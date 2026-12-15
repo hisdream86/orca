@@ -17,6 +17,7 @@ import {
 } from '../../../shared/fork/slack/slack-thread-url'
 import { listReferences, workspaceTarget } from './slack-reference-runtime'
 import { SLACK_TEAM_HANDLERS } from './slack-team-handlers'
+import { SLACK_ROWS_HANDLERS } from './slack-rows-handlers'
 
 function referenceLabel(item: WorkspaceAttachment): string {
   return (
@@ -146,6 +147,7 @@ export function withForkSlackReferenceHandlers(
         ? mutateSlackLabel(context, 'add')
         : upstream['reference add'](context),
     'reference label': (context) => mutateSlackLabel(context, 'label'),
-    ...SLACK_TEAM_HANDLERS
+    ...SLACK_TEAM_HANDLERS,
+    ...SLACK_ROWS_HANDLERS
   }
 }

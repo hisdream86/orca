@@ -2,5 +2,8 @@
 export const FORK_SLACK_IPC = {
   openThreadInApp: 'fork:slack:openThreadInApp',
   getTeamIds: 'fork:slack:getTeamIds',
-  setTeamIds: 'fork:slack:setTeamIds'
+  setTeamIds: 'fork:slack:setTeamIds',
+  getCardSettings: 'fork:slack:getCardSettings',
+  updateCardSettings: 'fork:slack:updateCardSettings',
+  cardSettingsChanged: 'fork:slack:cardSettingsChanged'
 } as const
