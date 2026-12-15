@@ -66,11 +66,18 @@ export function slackMessageKey(message: { channelId: string; ts: string }): str
   return `${message.channelId}/${message.ts}`
 }
 
-/** One bot chat per Slack thread; a DM's top-level messages are one conversation, so one chat. */
+export function isSlackDirectConversation(
+  message: Pick<SlackIntakeMessage, 'channelType'>
+): boolean {
+  return message.channelType !== 'channel'
+}
+
+/** One bot chat per Slack thread. DMs are not threaded in practice, so a DM or group DM is one
+ *  conversation (its threads included) and gets one chat, keyed by the channel. */
 export function slackThreadGroupKey(
-  message: Pick<SlackIntakeMessage, 'channelId' | 'channelType' | 'ts' | 'threadTs'>
+  message: Pick<SlackIntakeMessage, 'channelId' | 'channelType' | 'threadTs'>
 ): string {
-  return message.channelType !== 'channel' && message.threadTs === message.ts
+  return isSlackDirectConversation(message)
     ? message.channelId
     : `${message.channelId}/${message.threadTs}`
 }

@@ -53,7 +53,7 @@ it('hands off to the bot in process: a new chat, then that same chat, else a new
       permalink: null,
       sources: []
     },
-    thread: [],
+    context: { thread: [] },
     bot: name,
     chatId: GONE,
     port
