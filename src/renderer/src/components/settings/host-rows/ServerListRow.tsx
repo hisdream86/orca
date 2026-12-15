@@ -6,6 +6,8 @@ import { LoadingSpinner } from '../../ui/LoadingSpinner'
 import { Button } from '../../ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
+// fork(coder-tunnel): a saved server's Coder tunnel state beside its name.
+import { ForkCoderTunnelChip } from '@/fork/coder-tunnel/CoderTunnelChip'
 
 export type ServerRowStatusTone = 'success' | 'warning' | 'destructive' | 'muted'
 
@@ -172,6 +174,7 @@ function InlineStatusServerListRow({
               <span className="min-w-0 truncate text-xs text-muted-foreground">{descriptor}</span>
             ) : null}
             {chips}
+            <ForkCoderTunnelChip environmentId={sectionId} /* fork(coder-tunnel) */ />
           </div>
           {(status && !healthy) || meta ? (
             <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">

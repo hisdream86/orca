@@ -51,6 +51,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  environment list          List saved remote Orca runtimes',
   '  environment show          Show one saved remote Orca runtime',
   '  environment rm            Remove a saved remote Orca runtime',
+  '  coder-tunnel              Open a saved server through coder port-forward', // fork(coder-tunnel)
   '',
   'MCP servers:',
   '  mcp list                  List the MCP servers configured in Orca on the selected host',

@@ -46,6 +46,8 @@ import { REFERENCE_COMMAND_SPECS } from './reference'
 import { withForkSlackReferenceSpecs } from '../fork/slack/slack-reference-specs'
 // fork(slack-intake): `orca slack-intake` commands.
 import { FORK_SLACK_INTAKE_SPECS } from '../fork/slack-intake/slack-intake-specs'
+// fork(coder-tunnel): `orca coder-tunnel` commands.
+import { FORK_CODER_TUNNEL_SPECS } from '../fork/coder-tunnel/coder-tunnel-specs'
 import { PORTS_COMMAND_SPECS } from './ports'
 import { PLUGIN_AUTHORING_COMMAND_SPECS, PLUGIN_RUNTIME_COMMAND_SPECS } from './plugin'
 import { PAIR_COMMAND_SPECS } from './pair'
@@ -107,5 +109,6 @@ export const COMMAND_SPECS: CommandSpec[] = [
   ...PLUGIN_INSTALL_COMMAND_SPECS,
   ...PAIR_COMMAND_SPECS,
   ...WINDOW_COMMAND_SPECS,
-  ...FORK_SLACK_INTAKE_SPECS // fork(slack-intake)
+  ...FORK_SLACK_INTAKE_SPECS, // fork(slack-intake)
+  ...FORK_CODER_TUNNEL_SPECS // fork(coder-tunnel)
 ]

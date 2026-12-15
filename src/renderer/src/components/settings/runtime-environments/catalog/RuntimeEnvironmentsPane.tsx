@@ -30,6 +30,8 @@ import { useRuntimeEnvironmentConnectionActions } from './use-runtime-environmen
 import { useRuntimeEnvironmentMutationActions } from './use-runtime-environment-mutation-actions'
 import { LOCAL_RUNTIME_VALUE, NO_RUNTIME_VALUE } from './runtime-environment-selection'
 import { appStoreActions } from '@/store/actions'
+// fork(coder-tunnel): "Open through Coder" for each saved server.
+import { ForkCoderTunnelSection } from '@/fork/coder-tunnel/CoderTunnelSection'
 
 type RuntimeEnvironmentsPaneProps = {
   settings: GlobalSettings
@@ -250,6 +252,8 @@ export function RuntimeEnvironmentsPane({
           onUseThisComputer={(trigger) => requestSwitch(LOCAL_RUNTIME_VALUE, trigger)}
         />
       </div>
+
+      <ForkCoderTunnelSection environments={environments} /* fork(coder-tunnel) */ />
 
       {managedCatalog.loadFailed ? (
         <p className="text-xs text-destructive">
