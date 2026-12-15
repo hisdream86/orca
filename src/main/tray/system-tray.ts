@@ -17,6 +17,7 @@ import {
   markMacMenuBarHelperUnavailable,
   reportMenuBarHost
 } from './mac-menu-bar-host'
+import { FORK_APP_NAME } from '../../shared/fork/branding/branding' // fork(branding)
 
 export type SystemTray = Tray | MacMenuBarTray
 
@@ -60,7 +61,7 @@ let nativeThemeUpdatedListener: (() => void) | null = null
 // Per-worktree tooltips distinguish concurrent dev instances.
 function baseTooltip(): string {
   if (!devIndicator) {
-    return 'Orca'
+    return FORK_APP_NAME // fork(branding)
   }
   return devIndicator.label ? `Orca DEV (${devIndicator.label})` : 'Orca DEV'
 }
