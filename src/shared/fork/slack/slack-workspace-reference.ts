@@ -1,5 +1,5 @@
 import type { WorkspaceAttachment } from '../../worktree/types'
-import { isForkAttachmentProvider } from './fork-attachment-provider'
+import { isForkAttachmentProvider } from '../core/fork-attachment-provider'
 import { isSlackHostname, slackThreadLabel, slackThreadReference } from './slack-thread-url'
 
 /** Hooks the upstream reference code calls at its `fork(slack)` seams. */

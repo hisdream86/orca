@@ -1,5 +1,5 @@
-// fork(slack): fork-only reference providers.
-import { isForkAttachmentProvider } from '../fork/slack/fork-attachment-provider'
+// fork(core): fork-only reference providers.
+import { isForkAttachmentProvider } from '../fork/core/fork-attachment-provider'
 import { forkReferenceLabel } from '../fork/slack/slack-workspace-reference'
 import { getWorkspaceReferenceIdentity } from './workspace-reference-identity'
 import {
