@@ -7,19 +7,20 @@ General rules, sync and build are in [FORK.md](../../FORK.md).
 The fork ships as its own app, **Orcastra**, so it runs next to the official Orca on one Mac with
 no `--user-data-dir` flag, and the official updater can never replace it.
 
-| Area                   | Official Orca                        | Orcastra                                                                |
-| ---------------------- | ------------------------------------ | ----------------------------------------------------------------------- |
-| App bundle             | `Orca.app`, `Contents/MacOS/Orca`    | `Orcastra.app`, `Contents/MacOS/Orcastra`                               |
-| Bundle id / AppUserMod | `com.stablyai.orca`                  | `com.hisdream86.orcastra`                                               |
-| userData (packaged)    | `~/Library/Application Support/orca` | `~/Library/Application Support/orcastra` (`--user-data-dir` still wins) |
-| Single-instance lock   | in its userData                      | in its own userData, so the two never block each other                  |
-| Updates                | electron-updater, stablyai/orca      | Off: no `app-update.yml`, no checks, downloads, nudges or release lists |
-| CLI on PATH (macOS)    | `/usr/local/bin/orca`                | `/usr/local/bin/orcastra`                                               |
-| URL scheme             | `orca://`                            | `orcastra://`                                                           |
-| dmg artifact           | `orca-macos-<arch>.dmg`              | `orcastra-macos-<arch>.dmg`                                             |
-| App and Dock icon      | Black tile, white Orca mark          | "Ensemble O": Orca's fin and eye breaking out of an amber O, navy tile  |
-| Menu bar icon          | Orca mark template                   | The same O-and-fin mark as a template                                   |
-| UI copy                | "Orca"                               | "Orcastra" where it names this app; official services keep their names  |
+| Area                   | Official Orca                        | Orcastra                                                                 |
+| ---------------------- | ------------------------------------ | ------------------------------------------------------------------------ |
+| App bundle             | `Orca.app`, `Contents/MacOS/Orca`    | `Orcastra.app`, `Contents/MacOS/Orcastra`                                |
+| Bundle id / AppUserMod | `com.stablyai.orca`                  | `com.hisdream86.orcastra`                                                |
+| userData (packaged)    | `~/Library/Application Support/orca` | `~/Library/Application Support/orcastra` (`--user-data-dir` still wins)  |
+| Single-instance lock   | in its userData                      | in its own userData, so the two never block each other                   |
+| Updates                | electron-updater, stablyai/orca      | Off: no `app-update.yml`, no checks, downloads, nudges or release lists  |
+| CLI on PATH (macOS)    | `/usr/local/bin/orca`                | `/usr/local/bin/orcastra`                                                |
+| Linux server CLI, data | `orca-ide`, `~/.config/orca`         | `orcastra` (links to the tarball's `bin/orca-ide`), `~/.config/orcastra` |
+| URL scheme             | `orca://`                            | `orcastra://`                                                            |
+| dmg artifact           | `orca-macos-<arch>.dmg`              | `orcastra-macos-<arch>.dmg`                                              |
+| App and Dock icon      | Black tile, white Orca mark          | "Ensemble O": Orca's fin and eye breaking out of an amber O, navy tile   |
+| Menu bar icon          | Orca mark template                   | The same O-and-fin mark as a template                                    |
+| UI copy                | "Orca"                               | "Orcastra" where it names this app; official services keep their names   |
 
 ### Decisions
 
@@ -35,8 +36,11 @@ no `--user-data-dir` flag, and the official updater can never replace it.
     and talks to Orcastra's default profile, instead of handing off to the official CLI.
   - `orca` (the official command) typed in an **Orcastra** terminal hands off to Orcastra's CLI,
     which is upstream's "the session's CLI wins" rule.
-  - Linux and Windows keep upstream's command names (`orca-ide`, `orca.exe`); this fork is only
-    built for macOS so far.
+  - **Linux server** (`orca-server-linux-<arch>.tar.gz`, built by the "Server-only Linux artifact"
+    workflow): the tarball's launcher stays `bin/orca-ide`, and the install links it onto PATH as
+    `orcastra`, as on macOS. Its profile is `~/.config/orcastra` (`$XDG_CONFIG_HOME/orcastra`),
+    through the `getPlatformUserDataPath` seam, next to the official `~/.config/orca`.
+  - Windows keeps upstream's `orca.exe`; the desktop app is only built for macOS so far.
 - **URL scheme.** Orcastra registers only `orcastra://` (Info.plist on macOS, the registry on
   Windows). Incoming `orcastra://…` links are rewritten to `orca://…` before upstream's parsers
   see them, so every link kind keeps working with the new scheme.
@@ -104,11 +108,21 @@ reads, the terminal daemon and its `daemon-host/` copy, sockets, shell integrati
 `shell-wrappers/` ZDOTDIR wrappers; nothing is written to the user's rc files), logs (inside the
 app), Chromium storage, chat scratch, and the single-instance lock.
 
+Bots and chat-connector state are separate too. `profileStateRoot()` sends only the official
+profiles (`<appData>/orca`, `orca-dev`, `~/.orca`) to `~/.orca`; for Orcastra it is its userData.
+So Orcastra's bots live in `<userData>/bots`, and Telegram and Lark state in `<userData>/<connector>`.
+That is deliberate: both apps run at once on one Mac, and sharing `~/.orca/bots` would start the
+same bots twice, answering twice and editing the same memory files. A bot made in one app does not
+show in the other. A Linux server where only Orcastra runs can share them with a symlink,
+`ln -s ~/.orca/bots ~/.config/orcastra/bots`; the owner's Coder pod does this after moving off
+the official server.
+
 Shared on purpose, safe as is:
 
-- **`~/.orca/`**: agent-hook scripts, keybindings, bots, integration credentials, Claude theme
-  sync. Upstream designs this per user, shared by every profile (`--user-data-dir` profiles
-  already share it).
+- **`~/.orca/`**: agent-hook scripts, keybindings, Claude theme sync, and credentials kept under
+  the home folder (Google, Linear, bot tool credentials, OpenAI, MiniMax and ZCode keys).
+  Upstream designs these per user, shared by every profile (`--user-data-dir` profiles already
+  share them). Bots and Telegram/Lark state are not shared; see above.
   - Hook scripts route each event by the terminal's own env (`ORCA_AGENT_HOOK_ENDPOINT`,
     `ORCA_PANE_KEY`), so agents in each app report to that app.
   - Both apps rewrite the scripts at startup. They match while the fork sits on the official
@@ -187,9 +201,14 @@ check or download), override it in `ForkUpdaterSetup` too.
 
 ## Not covered yet
 
-- Linux and Windows CLI command names, and the Windows uninstaller's profile paths.
+- The Linux desktop app and its `orca-ide` command name, the Windows CLI command name, and the
+  Windows uninstaller's profile paths.
 - Links built by Orca Cloud and orca.dev (and pairing codes) say `orca://`; see the URL scheme
   decision above.
+- The headless server's own updater (`src/main/orcad/updates/`) still reads stablyai/orca
+  releases. Upstream gates it off on arm64 Linux, so the owner's arm64 pod is safe; on x64 a
+  supervised Orcastra server could be offered the official release. Update the server with the
+  fork's tarball instead.
 - Nested helper apps (`Orca Agents.app`, `Orca Menu Bar.app`, `Orca Computer Use.app`) keep
   upstream's names and bundle ids.
 - `src/main/observability/logs-directory.ts` falls back to `~/Library/Application Support/Orca/logs`
