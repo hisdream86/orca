@@ -16,7 +16,7 @@ Read this whole file before changing code. Per-feature notes live in [`fork/feat
 | ----------------------- | ---------------- | ------------------------------------------------------ |
 | Slack thread references | `fork(slack)`    | [fork/features/slack.md](fork/features/slack.md)       |
 | Orcastra app identity   | `fork(branding)` | [fork/features/branding.md](fork/features/branding.md) |
-| Fork docs and tooling   | `fork(core)`     | This file; the seam in `AGENTS.md` is listed below     |
+| Fork docs and tooling   | `fork(core)`     | This file; the seams are listed below                  |
 
 ## Rules
 
@@ -72,22 +72,14 @@ Pick a short kebab-case feature name, say `<feature>`. Then:
      `src/shared/fork/<feature>/*.test.ts`. Test only logic where a silent regression is costly, per
      `AGENTS.md`.
 
-   **Shared fork extension points.** Two of them still live inside the Slack feature, because it was
-   the first:
-   - `window.orcaFork` is exposed **once**, by `src/preload/fork/slack/expose-fork-slack-api.ts`.
-     Its type, `OrcaForkApi`, is in `src/shared/fork/slack/slack-fork-api.ts`.
-     `contextBridge.exposeInMainWorld` cannot be called twice for one key.
+   **Shared fork extension points** live in `fork/core/` and are shared by every feature:
+   - `window.orcaFork` is exposed **once**, by `src/preload/fork/core/expose-orca-fork-api.ts`,
+     which builds it from each feature's bridge (`src/preload/fork/<feature>/fork-<feature>-bridge.ts`).
+     Its type, `OrcaForkApi`, is in `src/shared/fork/core/orca-fork-api.ts`, one key per feature.
+     `contextBridge.exposeInMainWorld` cannot be called twice for one key, so never call
+     `exposeInMainWorld('orcaFork', …)` from anywhere else; add your bridge and key there.
    - `ForkAttachmentProvider` (fork providers on `WorkspaceAttachment`) is in
-     `src/shared/fork/slack/fork-attachment-provider.ts`.
-
-   If your feature needs either one, first move it into `src/<layer>/fork/core/` in its own
-   `fork(core)` commit:
-   - one preload file that builds `orcaFork` from every feature's bridge, with `OrcaForkApi` as the
-     union of feature keys;
-   - or a provider list that features add to.
-
-   Then point the existing seams at the moved files and re-mark them `fork(core)`. Never call
-   `exposeInMainWorld('orcaFork', …)` from a second place.
+     `src/shared/fork/core/fork-attachment-provider.ts`; add a provider to its union and guard.
 
 2. **Add the seams** in upstream files, each marked `fork(<feature>)`, and as few as possible.
 3. **Write `fork/features/<feature>.md`** with: what the feature adds, its layout, and a seam table
@@ -244,11 +236,22 @@ Local note: the owner's existing fork profile is `~/Library/Application Support/
 Orcastra leaves it alone; to move its data over, see
 [Use your existing fork profile](fork/features/branding.md#use-your-existing-fork-profile).
 
-## Fork seams of this guide (`fork(core)`)
+## Shared fork seams (`fork(core)`)
 
-| Upstream file | What to re-apply                                                                         |
-| ------------- | ---------------------------------------------------------------------------------------- |
-| `AGENTS.md`   | The short "This repository is a fork" section near the top, pointing agents to this file |
+```sh
+git grep -n "fork(core)" -- ':!fork/' ':!FORK.md' ':!src/**/fork/**'
+```
+
+| Upstream file                                                                              | What to re-apply                                                                                           |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `AGENTS.md`                                                                                | The short "This repository is a fork" section near the top, pointing agents to this file                   |
+| `src/preload/index.ts`                                                                     | Side-effect import `./fork/core/expose-orca-fork-api`                                                      |
+| `src/shared/worktree/types.ts`                                                             | Import `ForkAttachmentProvider`, then add `\| ForkAttachmentProvider` to `WorkspaceAttachment['provider']` |
+| `src/shared/workspace-attachments/workspace-attachment-normalization.ts`                   | Import `isForkAttachmentProvider` from `fork/core` (its uses are `fork(slack)` seams)                      |
+| `src/shared/workspace-attachments/workspace-attachments.ts`                                | Same import                                                                                                |
+| `src/shared/workspace-attachments/workspace-reference-identity.ts`                         | Same import                                                                                                |
+| `src/renderer/src/components/sidebar/workspace-card/review/workspace-reference-details.ts` | Same import                                                                                                |
+| `src/renderer/src/lib/workspace/search/worktrees/worktree-palette-evidence.ts`             | Same import                                                                                                |
 
 Files that are fork-only and never conflict: `FORK.md`, `.fork-base`, `fork/` (feature notes),
 `config/fork/`, and every `src/**/fork/` directory.
