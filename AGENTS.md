@@ -1,3 +1,14 @@
+<!-- fork(core): keep this section when syncing with upstream; see FORK.md. -->
+
+# This repository is a fork (Orcastra)
+
+- This is **hisdream86/orcastra**, a fork of stablyai/orca. Read [`FORK.md`](./FORK.md) before changing code.
+- Put fork code in `src/<layer>/fork/<feature>/` (or `src/renderer/src/fork/<feature>/`). Touch upstream files only at thin seams marked `fork(<feature>)`.
+- PRs go only to hisdream86/orcastra (`gh pr create -R hisdream86/orcastra --base main`), never stablyai/orca. Never push upstream.
+- Run `pnpm check:changed --base="$(cat .fork-base)"`, the release-tag base described in FORK.md, not the default base.
+
+<!-- /fork(core) -->
+
 # Never steal focus
 
 - Run tests and agent-launched apps with `ORCA_BACKGROUND_LAUNCH=1`. Never show, focus or activate windows on the user's desktop; use CDP screenshots of hidden renderers.
