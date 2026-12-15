@@ -19,6 +19,7 @@ import {
   setWindowCloseInFlight
 } from '../renderer-relays/native-unload-coordinator'
 import { createQuitRendererAckWatchdog, quitAttemptCoordinator } from '../quit-attempt-coordinator'
+import { FORK_APP_NAME } from '../../../shared/fork/branding/branding' // fork(branding)
 
 export function installMainWindowCloseLifecycle(args: {
   focus: MainWindowFocusLifecycle
@@ -131,7 +132,7 @@ export function installMainWindowCloseLifecycle(args: {
     if (nativeSettings && nativeSettings.getUI().trayMinimizeNoticeShown !== true) {
       try {
         new Notification({
-          title: 'Orca',
+          title: FORK_APP_NAME, // fork(branding)
           body: translateMain(
             'tray.minimizeNotice.body',
             'Orca is still running in the system tray'

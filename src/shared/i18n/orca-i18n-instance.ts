@@ -11,6 +11,7 @@ import { isPseudoLocalizationLocale, pseudoLocalizeString } from './pseudo-local
 import { DEFAULT_UI_LOCALE } from './ui-locale'
 import type { PluginLanguagePackRegistration } from '../plugins/artifacts/plugin-language-pack-artifact'
 import { replacePluginLanguagePackResources } from '../plugins/plugin-language-pack-i18n-resources'
+import { forkBrandingPostProcessor } from '../fork/branding/fork-ui-copy' // fork(branding)
 
 export type OrcaI18n = {
   i18n: I18nInstance
@@ -50,6 +51,7 @@ export function createOrcaI18n(options: {
   }
 
   i18n.use(backend)
+  i18n.use(forkBrandingPostProcessor) // fork(branding)
   for (const module of options.modules ?? []) {
     i18n.use(module)
   }
@@ -65,6 +67,7 @@ export function createOrcaI18n(options: {
     // An empty catalog value falls back to English instead of rendering blank.
     returnEmptyString: false,
     interpolation: { escapeValue: false },
+    postProcess: [forkBrandingPostProcessor.name], // fork(branding)
     ...options.initOptions
   })
 

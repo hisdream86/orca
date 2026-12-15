@@ -19,6 +19,7 @@ import {
   type WindowTitleStatusLevel,
   type WindowTitleStatusPorts
 } from './window-title-status-coordinator'
+import { FORK_APP_NAME } from '../../shared/fork/branding/branding' // fork(branding)
 
 export {
   WindowTitleStatusCoordinator,
@@ -62,7 +63,7 @@ export const clearWindowTitleAgentStatus = (paneKey: string): void =>
 
 const formatFullWindowBaseTitle = (windowKey: string, ownedTitle: string): string =>
   windowKey === MAIN_WINDOW_KEY || !ownedTitle || ownedTitle === windowKey
-    ? 'Orca'
+    ? FORK_APP_NAME // fork(branding)
     : translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: ownedTitle })
 
 export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dispose(): void } {
@@ -81,7 +82,7 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
     getBaseTitle: (windowKey) =>
       formatFullWindowBaseTitle(windowKey, runtime.windowOwnership.describeWindowTitle(windowKey)),
     getAllBaseTitles: () => {
-      const titles = new Map<string, string>([[MAIN_WINDOW_KEY, 'Orca']])
+      const titles = new Map<string, string>([[MAIN_WINDOW_KEY, FORK_APP_NAME]]) // fork(branding)
       for (const [windowKey, ownedTitle] of runtime.windowOwnership.describeAllWindowTitles()) {
         titles.set(windowKey, formatFullWindowBaseTitle(windowKey, ownedTitle))
       }
