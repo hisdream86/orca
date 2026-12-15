@@ -1,3 +1,5 @@
+// fork(slack): fork-only reference providers.
+import type { ForkAttachmentProvider } from '../fork/slack/fork-attachment-provider'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { WorktreeCatalogVersion } from './catalog/catalog-version'
 import type { AutomationExecutionTargetType } from '../automations/automation-definition'
@@ -22,7 +24,16 @@ export type WorkspaceAttachmentOrigin = {
 }
 
 export type WorkspaceAttachment = {
-  provider: 'github' | 'gitlab' | 'linear' | 'jira' | 'bitbucket' | 'azure-devops' | 'gitea'
+  provider:
+    | 'github'
+    | 'gitlab'
+    | 'linear'
+    | 'jira'
+    | 'bitbucket'
+    | 'azure-devops'
+    | 'gitea'
+    // fork(slack): fork-only providers.
+    | ForkAttachmentProvider
   type: 'issue' | 'pr' | 'mr'
   number: number
   identifier?: string

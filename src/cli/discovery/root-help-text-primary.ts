@@ -18,6 +18,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   "  reference list            List a workspace's linked reviews and issues",
   '  reference add             Attach review or issue URLs to a workspace',
   '  reference remove          Detach review or issue URLs from a workspace',
+  '  reference label           Set or clear a linked Slack thread label', // fork(slack)
   '  reference find            Find workspaces and agents by URL or issue key',
   '',
   'Agent Sessions:',

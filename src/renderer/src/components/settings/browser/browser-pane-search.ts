@@ -1,3 +1,5 @@
+// fork(slack): Slack workspaces search entry.
+import { getSlackTeamIdsSearchEntry } from '@/fork/slack/slack-team-ids-search'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { getBrowserPaneSearchEntries } from './browser-search'
@@ -47,6 +49,7 @@ export const getBrowserPaneCombinedSearchEntries = createLocalizedCatalog(
     ...getBrowserUsePaneSearchEntries(),
     ...getCachedBrowserPaneSearchEntries(),
     getBrowserMemorySaverSearchEntry(),
+    getSlackTeamIdsSearchEntry(), // fork(slack)
     getBrowserPasswordsSearchEntry(),
     getBrowserExtensionsSearchEntry()
   ]
