@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { classifySlackMention, slackMentionSummary } from './slack-intake-classify'
 import {
   handOffSlackMention,
+  type SlackIntakeSetupResult,
+  type SlackIntakeSetupStart,
   type LinkedWorkspace,
   type SlackIntakeWorkspacePort
 } from './slack-intake-handoff'
@@ -311,9 +313,15 @@ describe('Slack intake project matching', () => {
   })
 })
 
-function port(linked: Record<string, LinkedWorkspace[]> = {}) {
+function port(
+  linked: Record<string, LinkedWorkspace[]> = {},
+  setup: SlackIntakeSetupStart = { state: 'none' },
+  setupExit: SlackIntakeSetupResult = { exitCode: 0 }
+) {
   type Create = Parameters<SlackIntakeWorkspacePort['createWorkspace']>[0]
+  const order: string[] = []
   const ports = {
+    order,
     listProjects: vi.fn(async () => [
       project('api', {
         gitRemoteIdentity: {
@@ -328,9 +336,18 @@ function port(linked: Record<string, LinkedWorkspace[]> = {}) {
       Object.entries(linked).flatMap(([key, list]) => (url.includes(key) ? list : []))
     ),
     sendToAgent: vi.fn(async (_terminal: string, _agent: string, _text: string) => true),
-    launchAgent: vi.fn(async (_workspace: LinkedWorkspace, _agent: string, _prompt: string) => {}),
+    launchAgent: vi.fn(async (_workspace: { id: string }, _agent: string, _prompt: string) => {
+      order.push('agent')
+    }),
     linkReference: vi.fn(async (_workspace: LinkedWorkspace, _item: unknown) => true),
-    createWorkspace: vi.fn(async (input: Create) => ({ id: 'new-ws', name: input.displayName }))
+    createWorkspace: vi.fn(async (input: Create) => {
+      order.push('create')
+      return { id: 'new-ws', name: input.displayName, setup }
+    }),
+    waitForSetup: vi.fn(async (_terminal: string) => {
+      order.push('setup')
+      return setupExit
+    })
   }
   return ports satisfies SlackIntakeWorkspacePort
 }
@@ -412,8 +429,53 @@ describe('Slack intake hand-off', () => {
       'github',
       'slack'
     ])
-    expect(input.prompt).toContain('https://github.com/acme/api/pull/42')
-    expect(input.prompt).toContain('Do not post')
+    const prompt = ports.launchAgent.mock.calls[0][2]
+    expect(prompt).toContain('https://github.com/acme/api/pull/42')
+    expect(prompt).toContain('Do not post')
+    expect(ports.order).toEqual(['create', 'agent'])
+  })
+
+  it('starts the agent only after setup finishes', async () => {
+    const ports = port({}, { state: 'running', terminal: 'setup-1' })
+    const result = await handOffSlackMention({
+      mention: prMention,
+      thread: [],
+      settings: SETTINGS,
+      port: ports
+    })
+    expect(ports.waitForSetup).toHaveBeenCalledWith('setup-1')
+    expect(ports.order).toEqual(['create', 'setup', 'agent'])
+    expect(result).toMatchObject({ action: 'created', setup: 'setup finished' })
+  })
+
+  it('keeps the workspace and starts the agent when setup fails, recording the failure', async () => {
+    const ports = port({}, { state: 'running', terminal: 'setup-1' }, { exitCode: 2 })
+    const result = await handOffSlackMention({
+      mention: prMention,
+      thread: [],
+      settings: SETTINGS,
+      port: ports
+    })
+    expect(ports.order).toEqual(['create', 'setup', 'agent'])
+    expect(result).toMatchObject({
+      action: 'created',
+      workspaceId: 'new-ws',
+      setup: 'setup failed (exit 2)'
+    })
+    expect(result.detail).toContain('setup failed (exit 2)')
+  })
+
+  it('records a setup the project policy skipped without waiting on it', async () => {
+    const ports = port({}, { state: 'skipped', reason: 'not approved' })
+    const result = await handOffSlackMention({
+      mention: prMention,
+      thread: [],
+      settings: SETTINGS,
+      port: ports
+    })
+    expect(ports.waitForSetup).not.toHaveBeenCalled()
+    expect(ports.order).toEqual(['create', 'agent'])
+    expect(result.setup).toBe('setup skipped: not approved')
   })
 
   it('skips a question with no project and records why', async () => {

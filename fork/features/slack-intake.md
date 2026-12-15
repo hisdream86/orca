@@ -34,9 +34,19 @@ headless orcad `orca serve` alike.
   - Question: in the project mapped to the channel, else the default project, else skipped with the
     reason recorded. Named `#<channel> · <summary>`, linking the thread.
   - The thread link's label is `#<channel> · <short summary>`.
+  - Setup follows the project's own policy, as an unattended create (like an orchestration
+    worker's): `resolveUnattendedSetupLaunch` runs orca.yaml setup when the project runs setup by
+    default and the shared hook is already approved (or the setup is a local-only script). A policy
+    of "ask", or an unapproved orca.yaml, skips it, since nobody is there to answer.
+  - Setup runs in its own terminal (`awaitTerminalProvisioning`, `observeSetupCompletion`). The
+    agent is launched only after setup reports its exit status, as a normal create's agent waits for
+    setup. A setup still running after 30 minutes starts the agent anyway, so one slow setup cannot
+    stall the poller.
+  - When setup fails, the workspace is kept and the agent still starts. The mention's status
+    records how setup went (`setup` on the outcome, also in its detail): finished, failed with its
+    exit code, skipped and why, or failed to start.
   - The agent (default `claude`) starts with the thread text and a read-only brief: no posting to
     Slack or GitHub, no commits, no calls to real environments. It stays open for the owner.
-  - Setup scripts are skipped (`setupDecision: 'skip'`).
 - **Safety:** never posts or reacts in Slack. The token is sealed with the host's secret store
   (`fork-slack-intake-token.json`, mode 0600), refused when the host cannot seal, and never logged or
   returned. Slack 429s back off for `Retry-After`. One poller per profile: the process holding
@@ -72,7 +82,8 @@ headless orcad `orca serve` alike.
 
 The hand-off talks to the runtime only through `SlackIntakeWorkspacePort`
 (`slack-intake-handoff.ts`); `slack-intake-runtime-port.ts` adapts `OrcaRuntimeService` to it
-(`findWorkspaceReferences`, `createManagedWorktree`, `launchAgentTerminal`,
+(`findWorkspaceReferences`, `createManagedWorktree`, `waitForSetupTerminalCompletion`,
+`resolveUnattendedSetupLaunch`, `launchAgentTerminal`,
 `deliverTerminalAgentLaunchPrompt`, `updateManagedWorktreeMeta`/`updateFolderWorkspace`). When
 upstream renames one of those, only the adapter changes.
 
@@ -110,7 +121,8 @@ pnpm test src/shared/fork/slack-intake/slack-intake.test.ts
 ```
 
 They cover the poller window, watermark, dedup ledger, per-tick cap, stop-at-failure and give-up,
-exclusions and max age; classification; project matching; and the related-workspace lookup and
-creation through a mocked port. The census tests that the RPC and CLI seams must keep passing are
+exclusions and max age; classification; project matching; the related-workspace lookup and
+creation through a mocked port; and the setup order (agent after setup, also when setup fails).
+The census tests that the RPC and CLI seams must keep passing are
 `teammate-rules.test.ts`, `lazy-rpc-method-registry.test.ts` and
 `handler-group-manifest.test.ts`, plus `generate-rpc-params-catalog.mjs --check`.
