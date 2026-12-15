@@ -168,7 +168,10 @@ If an `upstream` remote is missing, add it with
 
 ### Prerequisites (macOS on Apple silicon)
 
-- **Node and pnpm** (pnpm through corepack is fine), then `pnpm install --frozen-lockfile`.
+- **Node and pnpm** (pnpm through corepack is fine), then `pnpm install --frozen-lockfile` and
+  `pnpm -C mobile install --frozen-lockfile` (`build:desktop` bundles the mobile web client).
+- In the build command below, `&&` chains keep going in `set -e` scripts; run each step on its own
+  line there, so a failed `build:desktop` cannot be packaged.
 - **Rust (cargo).** Packaging compiles Rust helpers; install it with rustup.
 - **Swift / Xcode Command Line Tools.** Upstream builds universal (x86_64 + arm64) Swift helpers.
   Command Line Tools alone lack the x86_64 Swift compatibility libraries, so the universal helper
