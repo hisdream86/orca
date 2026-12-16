@@ -104,6 +104,9 @@ Limits of the thread-reply approach, all deterministic:
     server's settings, token and poller are its own. A host whose runtime lacks the methods
     (`method_not_found`, not an Orcastra build) shows a note and no controls. Hidden in the web
     client.
+  - The host client passes the host's settings through `normalizeSlackIntakeSettings`, so a
+    server on an older or newer Orcastra build (another settings shape) cannot crash the group.
+    Writes are patches, so this never rewrites the host's stored settings.
   - CLI, against the runtime it targets (local, or a paired server with `--environment`):
 
     ```sh
