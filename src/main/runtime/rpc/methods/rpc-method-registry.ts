@@ -54,6 +54,8 @@ import { PAIRED_SERVER_ASKS_METHODS } from './paired-server-asks/paired-server-a
 import { REFERENCE_METHODS } from './reference/reference'
 // fork(slack-intake): `orca slack-intake` methods.
 import { FORK_SLACK_INTAKE_METHODS } from '../../../fork/slack-intake/slack-intake-rpc-methods'
+// fork(workspace-idle): owner input stamps for the sidebar.
+import { FORK_WORKSPACE_IDLE_METHODS } from '../../../fork/workspace-idle/workspace-idle-rpc-methods'
 import { BROWSER_CORE_METHODS } from './browser/browser-core'
 import { BROWSER_IDENTITY_METHODS } from './browser/browser-identity-rpc'
 import { BROWSER_EXTRA_METHODS } from './browser/browser-extras'
@@ -132,6 +134,7 @@ const CORE_RPC_METHODS = [
 const SERVICE_RPC_METHODS = [
   ...EAGER_SERVICE_RPC_METHODS,
   ...FORK_SLACK_INTAKE_METHODS, // fork(slack-intake)
+  ...FORK_WORKSPACE_IDLE_METHODS, // fork(workspace-idle)
   ...HOST_CAPABILITY_METHODS,
   ...RUNTIME_CLIENT_CAPABILITY_METHODS,
   ...SIDEBAR_REPO_ICON_METHODS,

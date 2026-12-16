@@ -1,0 +1,38 @@
+/* Owner-input recency on sidebar cards, keyed by data-fork-idle (0 green .. 3 red).
+   The tint is a background image so hover and active washes (background-color) still show under it;
+   it needs !important because those rules use the `background` shorthand, which resets the image.
+   The bar is ::after because the reveal highlight owns ::before. */
+[data-worktree-card-surface][data-fork-idle] {
+  --fork-idle-color: #3fb950;
+  --fork-idle-alpha: 10%;
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--fork-idle-color) var(--fork-idle-alpha), transparent),
+    color-mix(in srgb, var(--fork-idle-color) var(--fork-idle-alpha), transparent)
+  ) !important;
+}
+
+[data-worktree-card-surface][data-fork-idle='1'] {
+  --fork-idle-color: #d29922;
+  --fork-idle-alpha: 12%;
+}
+
+[data-worktree-card-surface][data-fork-idle='2'] {
+  --fork-idle-color: #f0883e;
+  --fork-idle-alpha: 15%;
+}
+
+[data-worktree-card-surface][data-fork-idle='3'] {
+  --fork-idle-color: #f85149;
+  --fork-idle-alpha: 18%;
+}
+
+[data-worktree-card-surface][data-fork-idle]::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--fork-idle-color);
+  pointer-events: none;
+}

@@ -8,6 +8,7 @@ import { slackThreadReference } from '../../../../shared/fork/slack/slack-thread
 import type { SlackCardSettings } from '../../../../shared/fork/slack/slack-card-settings'
 import type { ForkSlackApi } from '../../../../shared/fork/slack/slack-fork-api'
 import type { ForkCoderTunnelApi } from '../../../../shared/fork/coder-tunnel/coder-tunnel-fork-api'
+import type { ForkWorkspaceIdleApi } from '../../../../shared/fork/workspace-idle/workspace-idle-fork-api'
 import { resetSlackCardSettingsForTests } from './slack-card-settings-client'
 import { SlackThreadCardRows } from './SlackThreadCardRows'
 
@@ -45,7 +46,12 @@ function installApi(settings: SlackCardSettings, openInApp: boolean) {
     retry: unused,
     onChanged: () => () => undefined
   }
-  window.orcaFork = { slack: api, coderTunnel }
+  const workspaceIdle: ForkWorkspaceIdleApi = {
+    getSettings: unused,
+    updateSettings: unused,
+    onSettingsChanged: () => () => undefined
+  }
+  window.orcaFork = { slack: api, coderTunnel, workspaceIdle }
   return { api, changed: (next: SlackCardSettings) => act(() => notify?.(next)) }
 }
 

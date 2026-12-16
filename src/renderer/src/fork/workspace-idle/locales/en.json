@@ -1,0 +1,16 @@
+{
+  "settingsTitle": "Idle workspace colors",
+  "settingsDescription": "Tint each sidebar workspace by how long ago you last typed in its terminals or sent its chats a message. Agent output and bot or orchestration prompts never count.",
+  "settingsKeywords": "idle, stale, recency, age, color, tint, last input, sidebar, workspace",
+  "enabledLabel": "Color workspaces by last input",
+  "thresholdsLabel": "Thresholds (days)",
+  "thresholdsDescription": "A workspace turns yellow, orange, then red at these ages. Each must be larger than the one before.",
+  "yellowLabel": "Yellow after",
+  "orangeLabel": "Orange after",
+  "redLabel": "Red after",
+  "thresholdsInvalid": "Use increasing positive numbers, for example 1, 3, 7.",
+  "save": "Save",
+  "reset": "Reset to 1, 3, 7",
+  "lastInputTooltip": "Your last input: {{age}}",
+  "noInputTooltip": "No input from you yet; created: {{age}}"
+}
