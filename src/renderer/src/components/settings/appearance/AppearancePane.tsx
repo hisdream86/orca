@@ -1,3 +1,5 @@
+// fork(workspace-idle): sidebar idle-color settings group.
+import { WorkspaceIdleSettingsGroup } from '@/fork/workspace-idle/WorkspaceIdleSettingsGroup'
 import type React from 'react'
 import { useLayoutEffect } from 'react'
 
@@ -214,6 +216,9 @@ export function AppearancePane({
           />
         </SettingsGroup>
       ) : null}
+
+      {/* fork(workspace-idle): sidebar idle-color settings. */}
+      <WorkspaceIdleSettingsGroup />
 
       {/* Keep the App Icon easter egg at the bottom instead of inside Interface advanced. */}
       {appIconMatches ? (

@@ -18,6 +18,8 @@ import {
   type WriteSettlement
 } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
+// fork(workspace-idle): stamp owner input from this computer's window.
+import { noteForkWindowTerminalInput } from '../../../fork/workspace-idle/workspace-idle-input-seams'
 
 export type PtyWritePayload = {
   id: string
@@ -215,6 +217,7 @@ export function createPtyWriteInput(deps: {
     interactiveOutputCharsByPty.set(args.id, 0)
     runtime?.terminalRunFacts?.recordInput(args.id, args.inputKind, args.data)
     runtime?.noteRemoteDesktopHostInput(args.id, args.inputKind, args.data)
+    noteForkWindowTerminalInput(runtime, args.id, args.inputKind, args.data) // fork(workspace-idle)
   }
 
   const writeAndObserveInput = (

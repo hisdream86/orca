@@ -14,6 +14,8 @@ import { DEFAULT_WORKSPACE_CARD_TEMPLATE } from '../template/default-workspace-c
 import { renderWorkspaceCardTemplate } from '../template/render-workspace-card-template'
 import { WorktreeCardTitleStatusProvider } from './worktree-card-title-status'
 import { WORKTREE_CARD_SURFACE_LEFT_INSET } from '../../worktree-list/rows/indentation'
+// fork(workspace-idle): owner-input recency tint.
+import { useWorkspaceIdleSurface } from '@/fork/workspace-idle/use-workspace-idle-surface'
 
 export function WorktreeCardSurface({ card }: { card: WorktreeCardController }): React.JSX.Element {
   const {
@@ -51,6 +53,7 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
   } = card
   const isWindowMarker = Boolean(windowMarkerOwnerKey || windowMarkerLabel)
   const isSleeping = useIsSleepingWorktree(worktree.id) && !isWindowMarker
+  const forkIdle = useWorkspaceIdleSurface(worktree) // fork(workspace-idle)
   const { newCardStyleV2 } = card
   const geometryFor = (statusLane: boolean) =>
     getWorktreeCardFrameGeometry({
@@ -137,6 +140,8 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       onDragEnd={!affiliateListMode && nativeDragEnabled ? handleDragEnd : undefined}
       aria-busy={isDeleting}
       style={cardStyle}
+      // fork(workspace-idle): recency tint, bar and age tooltip.
+      {...forkIdle}
     >
       {isDeleting && (
         <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-background/50 backdrop-blur-[1px]">

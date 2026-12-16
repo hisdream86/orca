@@ -41,6 +41,13 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
       (await import('../../../fork/slack-intake/slack-intake-rpc-methods'))
         .FORK_SLACK_INTAKE_METHODS
   ),
+  // fork(workspace-idle): owner input stamps for the sidebar.
+  group(
+    ['forkWorkspaceIdle.'],
+    async () =>
+      (await import('../../../fork/workspace-idle/workspace-idle-rpc-methods'))
+        .FORK_WORKSPACE_IDLE_METHODS
+  ),
   group(['aiVault.'], async () => (await import('./history/ai-vault')).AI_VAULT_METHODS),
   group(['preflight.'], async () => (await import('./preflight/preflight')).PREFLIGHT_METHODS),
   group(

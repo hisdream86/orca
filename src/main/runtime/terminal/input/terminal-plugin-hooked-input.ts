@@ -16,6 +16,11 @@ import {
   TerminalPluginHookOrder,
   terminalSendHookApplies
 } from './terminal-send-plugin-hook'
+// fork(workspace-idle): stamp owner input from a window or phone.
+import {
+  noteForkAgentPromptSend,
+  noteForkTerminalSend
+} from '../../../fork/workspace-idle/workspace-idle-input-seams'
 
 type TerminalSendAction = { text?: string; enter?: boolean; interrupt?: boolean }
 
@@ -30,6 +35,7 @@ export abstract class OrcaRuntimeWithPluginHookedTerminalInput extends OrcaRunti
     action: TerminalSendAction,
     options: RuntimeTerminalWriteOptions
   ): Promise<RuntimeTerminalSend> {
+    noteForkTerminalSend(this.handles.get(handle)?.worktreeId, action, options) // fork(workspace-idle)
     const hooked = terminalSendHookApplies(action, options)
     return this.pluginHookOrder.run(
       handle,
@@ -51,6 +57,8 @@ export abstract class OrcaRuntimeWithPluginHookedTerminalInput extends OrcaRunti
     prompt: string,
     options: RuntimeAgentPromptWriteOptions
   ): Promise<RuntimeTerminalSend> {
+    // fork(workspace-idle)
+    noteForkAgentPromptSend(this.handles.get(handle)?.worktreeId, prompt, options)
     const hooked = agentPromptHookApplies(options)
     return this.pluginHookOrder.run(
       handle,
