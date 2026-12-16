@@ -3,6 +3,7 @@ import type { Repo } from '../../repository/repo-types'
 import type { RuntimeWorktreePsSummary } from '../catalog/runtime-worktree-contracts'
 import { getWorktreeGitIdentityDisplay } from '../row-display/git-identity-display'
 import type { Worktree } from '../types'
+import { isFolderRootWorkspace } from '../../fork/folder-root-filter/folder-root-workspace' // fork(folder-root-filter)
 
 /** Share kind predicates between sidebar filters and host phone pushes to prevent visibility drift. */
 
@@ -24,6 +25,10 @@ export function isDefaultBranchWorkspace(
   >,
   repo: Pick<Repo, 'kind'> | undefined
 ): boolean {
+  // fork(folder-root-filter)
+  if (isFolderRootWorkspace(worktree, repo)) {
+    return true
+  }
   if (!worktree.isMainWorktree || worktree.ephemeralVmCheckoutMode === 'provisioned-root') {
     return false
   }
