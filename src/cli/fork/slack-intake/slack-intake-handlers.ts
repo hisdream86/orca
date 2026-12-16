@@ -9,6 +9,7 @@ import {
   SLACK_INTAKE_KINDS
 } from '../../../shared/fork/slack-intake/slack-intake-settings'
 import {
+  slackIntakeArchiveFailing,
   slackIntakeUnreadableChannels,
   type SlackIntakeStatus
 } from '../../../shared/fork/slack-intake/slack-intake-status'
@@ -37,6 +38,25 @@ function time(ms: number | null): string {
   return ms === null ? 'never' : new Date(ms).toISOString().replace('T', ' ').slice(0, 19)
 }
 
+function archiveLines(status: SlackIntakeStatus): string[] {
+  const archive = status.state.archive
+  if (!archive) {
+    return []
+  }
+  const n = archive.archivedCount
+  const lines = [
+    `Archive: ${n} chat${n === 1 ? '' : 's'} archived and cleaned up${archive.lastArchivedAt === null ? '' : `, last at ${time(archive.lastArchivedAt)}`} · last sweep ${time(archive.lastSweepAt)}`,
+    `Archive folder: ${archive.folder} (chats quiet 3 days; files kept 90 days)`
+  ]
+  const failing = slackIntakeArchiveFailing(archive)
+  if (failing.count > 0) {
+    lines.push(
+      `Archive failing for ${failing.count} chat${failing.count === 1 ? '' : 's'}, kept and retried each hour: ${failing.error}`
+    )
+  }
+  return lines
+}
+
 export function formatStatus(status: SlackIntakeStatus): string {
   const { settings, token, state } = status
   const unreadable = slackIntakeUnreadableChannels(status).length
@@ -53,7 +73,8 @@ export function formatStatus(status: SlackIntakeStatus): string {
       ? [
           `${unreadable} unreadable channel${unreadable === 1 ? '' : 's'} skipped (retried after 7 days; ids in --json)`
         ]
-      : [])
+      : []),
+    ...archiveLines(status)
   ]
   if (state.recent.length > 0) {
     lines.push('Recent messages:')

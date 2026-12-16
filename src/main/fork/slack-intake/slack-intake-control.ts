@@ -1,3 +1,5 @@
+import { homedir } from 'node:os'
+import { slackIntakeArchiveRoot } from '../../../shared/fork/slack-intake/slack-intake-archive'
 import {
   readSlackIntakeSettings,
   readSlackIntakeState,
@@ -33,7 +35,12 @@ export function createSlackIntakeControl(deps: {
       readSlackIntakeState(userDataPath),
       hasSlackIntakeToken(userDataPath)
     ])
-    const { handled: _handled, failures: _failures, ...visible } = state
+    const {
+      handled: _handled,
+      failures: _failures,
+      archive: { byThread: _byThread, ...archive },
+      ...visible
+    } = state
     const service = deps.service()
     const poller = service?.pollerStatus() ?? 'not-started'
     return {
@@ -41,7 +48,7 @@ export function createSlackIntakeControl(deps: {
       token: { saved, ...slackIntakeTokenSealing() },
       // Enabled here but idle: the profile's lock is held by another process.
       poller: settings.enabled && poller === 'idle' ? 'elsewhere' : poller,
-      state: visible
+      state: { ...visible, archive: { ...archive, folder: slackIntakeArchiveRoot(homedir()) } }
     }
   }
 
