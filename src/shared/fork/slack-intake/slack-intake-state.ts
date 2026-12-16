@@ -26,6 +26,26 @@ export type SlackIntakeOutcome = {
 
 export type SlackIntakeThreadChat = { chatId: string; at: number }
 
+/** A chat intake made, archived to Markdown on this host and then deleted. */
+export type SlackIntakeArchivedChat = { path: string; at: number }
+
+export type SlackIntakeArchiveFailure = { attempts: number; error: string; at: number }
+
+export type SlackIntakeArchiveState = {
+  lastSweepAt: number | null
+  /** Chats archived and deleted, ever. */
+  archivedCount: number
+  lastArchivedAt: number | null
+  /** Archive files older than the retention removed, ever. */
+  removedFiles: number
+  /** Thread key (as `threadChats`) -> its latest archive, which a later new chat is pointed at. */
+  byThread: Record<string, SlackIntakeArchivedChat>
+  /** Newest first. */
+  recentPaths: string[]
+  /** Thread key -> why its chat could not be archived or deleted yet; retried each sweep. */
+  failures: Record<string, SlackIntakeArchiveFailure>
+}
+
 export type SlackIntakeState = {
   /** Newest handled message ts; the mention search window starts an overlap before it. */
   watermarkTs: string | null
@@ -42,6 +62,7 @@ export type SlackIntakeState = {
   /** Channels this token cannot open (other org workspaces, Slack Connect, left or deleted) -> when
    *  found; their threads are not read until the entry expires. */
   unreadable: Record<string, number>
+  archive: SlackIntakeArchiveState
   lastPollAt: number | null
   lastSuccessAt: number | null
   lastError: string | null
@@ -67,6 +88,15 @@ export const EMPTY_SLACK_INTAKE_STATE: SlackIntakeState = {
   sources: {},
   threadChats: {},
   unreadable: {},
+  archive: {
+    lastSweepAt: null,
+    archivedCount: 0,
+    lastArchivedAt: null,
+    removedFiles: 0,
+    byThread: {},
+    recentPaths: [],
+    failures: {}
+  },
   lastPollAt: null,
   lastSuccessAt: null,
   lastError: null,
@@ -130,6 +160,42 @@ function nullableNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
+function count(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0
+}
+
+export const SLACK_INTAKE_ARCHIVE_RECENT_LIMIT = 10
+export const SLACK_INTAKE_ARCHIVE_THREAD_LIMIT = 500
+
+function normalizeArchiveState(value: unknown): SlackIntakeArchiveState {
+  const raw = jsonRecord(value)
+  const byThread: Record<string, SlackIntakeArchivedChat> = {}
+  for (const [key, entry] of Object.entries(jsonRecord(raw.byThread))) {
+    const { path, at } = jsonRecord(entry)
+    if (typeof path === 'string' && path && typeof at === 'number') {
+      byThread[key] = { path, at }
+    }
+  }
+  const failures: Record<string, SlackIntakeArchiveFailure> = {}
+  for (const [key, entry] of Object.entries(jsonRecord(raw.failures))) {
+    const { attempts, error, at } = jsonRecord(entry)
+    if (count(attempts) > 0 && typeof error === 'string' && typeof at === 'number') {
+      failures[key] = { attempts: count(attempts), error, at }
+    }
+  }
+  return {
+    lastSweepAt: nullableNumber(raw.lastSweepAt),
+    archivedCount: count(raw.archivedCount),
+    lastArchivedAt: nullableNumber(raw.lastArchivedAt),
+    removedFiles: count(raw.removedFiles),
+    byThread,
+    recentPaths: jsonArray(raw.recentPaths)
+      .filter((path): path is string => typeof path === 'string' && path.length > 0)
+      .slice(0, SLACK_INTAKE_ARCHIVE_RECENT_LIMIT),
+    failures
+  }
+}
+
 const ACTIONS: readonly unknown[] = ['handed-off', 'skipped', 'failed']
 
 function isOutcome(value: unknown): value is SlackIntakeOutcome {
@@ -158,6 +224,7 @@ export function normalizeSlackIntakeState(value: unknown): SlackIntakeState {
     sources: tsRecord(raw.sources),
     threadChats: threadChatRecord(raw.threadChats),
     unreadable: numberRecord(raw.unreadable),
+    archive: normalizeArchiveState(raw.archive),
     lastPollAt: nullableNumber(raw.lastPollAt),
     lastSuccessAt: nullableNumber(raw.lastSuccessAt),
     lastError: typeof raw.lastError === 'string' ? raw.lastError : null,

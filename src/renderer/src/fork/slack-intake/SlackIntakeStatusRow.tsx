@@ -3,6 +3,7 @@ import { SettingsRow } from '@/components/settings/form-controls/SettingsFormCon
 import { getIntlLocale } from '@/i18n/i18n'
 import { openSlackThreadLink } from '@/fork/slack/slack-thread-link-open'
 import {
+  slackIntakeArchiveFailing,
   slackIntakeUnreadableChannels,
   type SlackIntakeStatus
 } from '../../../../shared/fork/slack-intake/slack-intake-status'
@@ -26,6 +27,8 @@ export function SlackIntakeStatusRow({
 }): React.JSX.Element {
   const text = useSlackIntakeText()
   const unreadable = slackIntakeUnreadableChannels(status)
+  const archive = status.state.archive
+  const failing = archive ? slackIntakeArchiveFailing(archive) : null
   return (
     <SettingsRow
       label={text('status')}
@@ -57,6 +60,20 @@ export function SlackIntakeStatusRow({
               {text(unreadable.length === 1 ? 'unreadableOne' : 'unreadableMany', {
                 count: unreadable.length
               })}
+            </p>
+          ) : null}
+          {archive ? (
+            <p className="text-xs text-muted-foreground" title={archive.recentPaths.join('\n')}>
+              {text(archive.lastArchivedAt === null ? 'archivedNone' : 'archived', {
+                count: archive.archivedCount,
+                last: time(archive.lastArchivedAt, text('never')),
+                folder: archive.folder
+              })}
+            </p>
+          ) : null}
+          {failing && failing.count > 0 ? (
+            <p className="text-xs text-destructive">
+              {text('archiveFailing', { count: failing.count, error: failing.error ?? '' })}
             </p>
           ) : null}
           {status.state.recent.length === 0 ? (

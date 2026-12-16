@@ -94,6 +94,39 @@ Limits of the thread-reply approach, all deterministic:
 - Slack thread references (the [slack](slack.md) provider) are untouched; the bot can link a
   thread to a workspace with them.
 
+### Archive and clean up
+
+The chats intake makes (one per Slack thread or DM conversation, in `threadChats`) would pile up in
+the bot's sidebar. At most once an hour, after a tick, the poller sweeps them:
+
+- **Which chats:** those whose last hand-off is 3 days old, oldest first, at most 10 per sweep.
+  Only chats in `threadChats` are considered, so nothing intake did not create. A chat is kept when
+  it is a Home chat, not one of the bot's own chats, running (a turn, or an approval or question
+  waiting), has a Needs you item (its own or a Home hand-off it made; when the items cannot be
+  read it is kept too), or saw any activity in the last 3 days. A chat that no longer exists is
+  forgotten.
+- **Archive first:** the whole chat, every session of its `/clear` lineage, read through the chat
+  host's own history (`host.history`, `own-agent` scope, paged back to the start; shortened
+  messages read whole with `historyItem`). If the history cannot be read to its start, nothing is
+  deleted. It is written as Markdown to `~/.taskcatcher/archive/<YYYY-MM>/<channel>-<thread ts>.md`
+  (DMs `<channel>-dm-<first ts>.md`; `-2`, `-3` … rather than replace an earlier one) with a temp
+  file and rename, mode 0600, then checked to be a non-empty file. It holds the Slack link, the
+  channel, the bot chat, its time span, the workspaces its workers ran in and its items when
+  known, the permalinks handed off, then every message in order with UTC times: hand-offs, the
+  bot's replies, owner messages, one line per tool call with its command, results cut at 1000
+  characters.
+- **Then delete:** the facts are read again (it may have woken meanwhile), then the chat is deleted
+  with `deleteOrcaChat`, the same path as the sidebar's Delete chat (`agentSession.delete`), which
+  itself refuses Home chats, group rooms and chats an orchestration waits on.
+- **Failures:** when reading, writing or deleting fails, the chat stays, the archive just written is
+  removed (no duplicates), and the sweep tries again next hour. A chat failing two sweeps in a row
+  shows in status.
+- **Pointer:** the archive path is kept per thread key (`archive.byThread`, 500 at most, for 90
+  days). When a later message for that thread or DM starts a new chat, its hand-off carries
+  "Earlier conversation archived at <path>; read it for prior decisions."
+- **Retention:** each sweep deletes `<YYYY-MM>/*.md` files older than 90 days in the archive folder
+  (nothing else), and month folders left empty.
+
 ### Safety, settings and status
 
 - **Safety:** never posts or reacts in Slack. The token is sealed with the host's secret store
@@ -105,7 +138,9 @@ Limits of the thread-reply approach, all deterministic:
 - **Settings and status:**
   - Settings → Automations → **Slack intake**: on/off, token, interval and max age, hand-off bot,
     the three kinds (each a switch, all on by default) and excluded users, then status with the
-    last poll, last error, a quiet count of unreadable channels skipped, and recent messages (their kind and "handed to <bot> chat <id>", or why
+    last poll, last error, a quiet count of unreadable channels skipped, "N chats archived and
+    cleaned up, last at <time>" with the archive folder (and the chats whose archive keeps failing),
+    and recent messages (their kind and "handed to <bot> chat <id>", or why
     not, with an Open thread link).
   - The group edits the host picked in the Settings host picker (badge "On <host>"): it calls the
     same `forkSlackIntake.*` runtime RPC as the CLI with `callRuntimeRpc(target, …)`, so a paired
@@ -126,21 +161,25 @@ Limits of the thread-reply approach, all deterministic:
     ```
 
     `status` prints `N unreadable channels skipped` when there are any; `--json` has their ids
-    (`state.unreadable`, channel id -> when found).
+    (`state.unreadable`, channel id -> when found). It prints the archive line and folder;
+    `--json` has `state.archive` (counts, last sweep and archive, the 10 newest paths, failures,
+    `folder`).
 
 - **Data**, all in the profile's userData: `fork-slack-intake-settings.json` (no secrets),
   `fork-slack-intake-state.json` (watermark, start, ledger, read-through points, thread chats,
-  unreadable channels, recent outcomes), `fork-slack-intake-token.json` (sealed), `fork-slack-intake.lock`.
+  unreadable channels, archive counts and pointers, recent outcomes), `fork-slack-intake-token.json`
+  (sealed), `fork-slack-intake.lock`. Archives are outside the profile, in the server user's
+  `~/.taskcatcher/archive/`.
 - Settings from the earlier design (default project, channel map, agent) are dropped on read.
 
 ## Layout
 
-| Layer    | Directory                             | Contents                                                                                                     |
-| -------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| shared   | `src/shared/fork/slack-intake/`       | Settings, state, messages and detection, poller tick, hand-off text and chat reuse over a port, files, tests |
-| main     | `src/main/fork/slack-intake/`         | Slack Web API client, sealed token store, bot port, service loop and lock, control, RPC methods              |
-| renderer | `src/renderer/src/fork/slack-intake/` | Settings group, host RPC client, host scope context, search entry, own string catalog (`locales/en.json`)    |
-| cli      | `src/cli/fork/slack-intake/`          | Specs, flag help, handlers and handler group for `orca slack-intake`                                         |
+| Layer    | Directory                             | Contents                                                                                                                                      |
+| -------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| shared   | `src/shared/fork/slack-intake/`       | Settings, state, messages and detection, poller tick, hand-off text and chat reuse over a port, files, chat archive sweep and Markdown, tests |
+| main     | `src/main/fork/slack-intake/`         | Slack Web API client, sealed token store, bot port, chat archive port, service loop and lock, control, RPC methods                            |
+| renderer | `src/renderer/src/fork/slack-intake/` | Settings group, host RPC client, host scope context, search entry, own string catalog (`locales/en.json`)                                     |
+| cli      | `src/cli/fork/slack-intake/`          | Specs, flag help, handlers and handler group for `orca slack-intake`                                                                          |
 
 The hand-off reaches the runtime only through `SlackIntakeBotPort` (`slack-intake-handoff.ts`).
 `slack-intake-bot-port.ts` implements it with an `RpcDispatcher` over upstream's
@@ -148,6 +187,12 @@ The hand-off reaches the runtime only through `SlackIntakeBotPort` (`slack-intak
 `ORCHESTRATION_CONTRACT_VERSION`, and reads the chat from the receipt's `message.to_handle`
 (`orca_session_id:<id>`). When upstream changes that method or its receipt, only this adapter
 changes.
+
+The archive reaches the chat host only through `SlackIntakeChatArchivePort`
+(`slack-intake-archive.ts`); `slack-intake-chat-archive-port.ts` implements it with upstream's
+`getStructuredAgentSessionHost` (`history`, `historyItem`, `readStatusSummary`, the record store and
+the `/clear` lineage resolver), `readBotChats`, the bot items store and `botWork.list`, and
+`deleteOrcaChat`.
 
 ## Seams
 
@@ -182,6 +227,8 @@ git grep -n "fork(slack-intake)" -- ':!fork/' ':!FORK.md' ':!src/**/fork/**'
 pnpm test src/shared/fork/slack-intake/slack-intake.test.ts
 pnpm test src/renderer/src/fork/slack-intake/SlackIntakeSettingsGroup.test.tsx
 pnpm test src/main/fork/slack-intake/slack-intake-bot-port.test.ts
+pnpm test src/shared/fork/slack-intake/slack-intake-archive.test.ts
+pnpm test src/main/fork/slack-intake/slack-intake-chat-archive-port.test.ts
 ```
 
 They cover detection of each kind through a fake Slack API (mentions; thread replies only after
@@ -195,6 +242,11 @@ only the picked host's runtime. `slack-intake-bot-port.test.ts` sends through up
 `orchestration.send` on a test runtime with a bot: a new chat, the same chat again, `bot_not_found`,
 and a new chat when the remembered one is gone. It is what fails if a release sync changes the
 receipt or the refusal codes the hand-off reads.
+`slack-intake-archive.test.ts` covers the archive rules (3 days; Home, not a bot chat, running,
+Needs you or unreadable items, recent activity keep it), archive before delete, a failed delete
+or a chat that woke keeping the chat and no archive file, the 90-day cleanup, and the pointer in
+the next hand-off. `slack-intake-chat-archive-port.test.ts` runs the port on a test runtime with a
+bot: it reads a chat made by a real hand-off whole, sees a Needs you item, and deletes the chat.
 The census tests that the RPC and CLI seams must keep passing are
 `teammate-rules.test.ts`, `lazy-rpc-method-registry.test.ts` and
 `handler-group-manifest.test.ts`, plus `generate-rpc-params-catalog.mjs --check`.

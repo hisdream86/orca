@@ -18,6 +18,11 @@ import {
   writeSlackIntakeState
 } from '../../../shared/fork/slack-intake/slack-intake-files'
 import { runSlackIntakeTick } from '../../../shared/fork/slack-intake/slack-intake-poller'
+import {
+  isSlackIntakeArchiveSweepDue,
+  runSlackIntakeArchiveSweep,
+  type SlackIntakeChatArchivePort
+} from '../../../shared/fork/slack-intake/slack-intake-archive'
 import type { SlackIntakePollerStatus } from '../../../shared/fork/slack-intake/slack-intake-status'
 import type { SlackIntakeState } from '../../../shared/fork/slack-intake/slack-intake-state'
 import { errorCode } from '../../../shared/fork/slack-intake/slack-intake-json'
@@ -30,6 +35,8 @@ const IDLE_RECHECK_MS = 60_000
 export type SlackIntakeServiceDeps = {
   userDataPath: string
   port: SlackIntakeBotPort
+  /** Archives and deletes the chats intake made once they go quiet; absent, they stay. */
+  archive?: { port: SlackIntakeChatArchivePort; root: string }
   fetch?: SlackFetch
   now?: () => number
 }
@@ -194,7 +201,7 @@ export class SlackIntakeService {
         state,
         nowMs: now,
         detect: (input) => detector.detect(input),
-        handOff: async (message, chatId) => {
+        handOff: async (message, chatId, archivePath) => {
           // Context is best effort, except that a rate limit ends the tick.
           const read = (request: Promise<SlackMessage[]>): Promise<SlackMessage[]> =>
             request.catch((error) => {
@@ -220,13 +227,26 @@ export class SlackIntakeService {
             context: { thread, recent },
             bot: settings.handoffBot,
             chatId,
+            archivePath,
             port: this.deps.port
           })
         },
         save,
         isTransient
       })
-      await save({ ...result.state, nextPollAt: now + next })
+      let done = result.state
+      const archive = this.deps.archive
+      if (archive && isSlackIntakeArchiveSweepDue(done, now)) {
+        done = await runSlackIntakeArchiveSweep({
+          state: done,
+          nowMs: now,
+          teamUrl: settings.teamUrl,
+          root: archive.root,
+          port: archive.port,
+          save
+        })
+      }
+      await save({ ...done, nextPollAt: now + next })
     } catch (error) {
       const now = this.now()
       if (error instanceof SlackRateLimitedError) {
