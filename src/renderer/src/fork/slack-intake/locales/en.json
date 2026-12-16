@@ -32,6 +32,8 @@
   "pollNow": "Poll now",
   "never": "never",
   "lastError": "Last error: {{error}}",
+  "unreadableOne": "1 unreadable channel skipped (retried after 7 days)",
+  "unreadableMany": "{{count}} unreadable channels skipped (retried after 7 days)",
   "noRecent": "No messages handed off yet.",
   "openThread": "Open thread",
   "editingHost": "On {{host}}",

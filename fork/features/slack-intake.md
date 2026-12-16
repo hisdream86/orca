@@ -21,11 +21,18 @@ Every 60 s the runtime reads Slack with the owner's user token (xoxp) and finds 
   - Which threads: `search.messages` for `from:<@OWNER>` over the last 7 days (at most 2 pages,
     so the owner's 200 newest messages) names each thread the owner posted in, from the
     `thread_ts` in each hit's permalink. The 30 threads the owner posted in most recently are
-    watched. This search runs at most every 5 minutes.
+    watched, leaving out unreadable channels (below). This search runs at most every 5 minutes.
   - New replies: each tick reads 10 watched threads with `conversations.replies`, in rotation (30
     threads: each is read every 3 ticks). A thread is read from where it was last read through,
     less 60 s; a newly watched one from the owner's own newest message in it, so replies the owner
     already answered are not handed off. The root itself is never a thread-reply.
+  - Unreadable channels: on Enterprise Grid, search also finds threads in channels this
+    workspace-scoped token cannot open (other org workspaces, Slack Connect, left or deleted
+    channels). When `conversations.replies` answers `channel_not_found`, `not_in_channel`,
+    `is_archived`, `access_denied` or `team_access_not_granted`, the channel is set aside
+    (`unreadable` in the state, at most 200) instead of reported as an error: none of its threads
+    is read again, and its watch slots go to other threads. After 7 days it is tried again, so a
+    later invite or a new token recovers it.
 - **dm**: DMs and group DMs. `users.conversations` (types `im,mpim`, up to 1000, cached for 30
   minutes) lists them. Each tick reads 10 with `conversations.history`: up to 5 the owner wrote in
   recently (from the participation search), then the rest in rotation. Each is read from where it
@@ -46,7 +53,8 @@ Rules for all three:
   `U01U66ZPHFG`, GitHub notifications), plus membership and channel-setting notices.
 - **Rate limits:** at most about 40 calls per tick (search is Tier 2, the rest Tier 3).
   A 429 ends the tick and waits out `Retry-After`. Any other error reading one thread, DM or kind
-  skips it for this tick and shows in the status as the last error.
+  (auth, `missing_scope`, network), except an unreadable channel, skips it for this tick and shows
+  in the status as the last error.
 
 Limits of the thread-reply approach, all deterministic:
 
@@ -97,7 +105,7 @@ Limits of the thread-reply approach, all deterministic:
 - **Settings and status:**
   - Settings → Automations → **Slack intake**: on/off, token, interval and max age, hand-off bot,
     the three kinds (each a switch, all on by default) and excluded users, then status with the
-    last poll, last error and recent messages (their kind and "handed to <bot> chat <id>", or why
+    last poll, last error, a quiet count of unreadable channels skipped, and recent messages (their kind and "handed to <bot> chat <id>", or why
     not, with an Open thread link).
   - The group edits the host picked in the Settings host picker (badge "On <host>"): it calls the
     same `forkSlackIntake.*` runtime RPC as the CLI with `callRuntimeRpc(target, …)`, so a paired
@@ -117,9 +125,12 @@ Limits of the thread-reply approach, all deterministic:
     orca slack-intake poll
     ```
 
+    `status` prints `N unreadable channels skipped` when there are any; `--json` has their ids
+    (`state.unreadable`, channel id -> when found).
+
 - **Data**, all in the profile's userData: `fork-slack-intake-settings.json` (no secrets),
   `fork-slack-intake-state.json` (watermark, start, ledger, read-through points, thread chats,
-  recent outcomes), `fork-slack-intake-token.json` (sealed), `fork-slack-intake.lock`.
+  unreadable channels, recent outcomes), `fork-slack-intake-token.json` (sealed), `fork-slack-intake.lock`.
 - Settings from the earlier design (default project, channel map, agent) are dropped on read.
 
 ## Layout

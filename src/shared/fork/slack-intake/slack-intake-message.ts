@@ -58,6 +58,21 @@ export type SlackIntakeDetection = {
   checked: Record<string, string>
   /** Kinds that could not be read this tick (not a rate limit), for the status line. */
   problems: string[]
+  /** Channels found unreadable this tick -> when; kept in the state, not reported as problems. */
+  unreadable: Record<string, number>
+}
+
+/** Slack errors that mean this token can never read the channel, rather than that reading failed. */
+const UNREADABLE_CHANNEL_ERRORS: ReadonlySet<string> = new Set([
+  'channel_not_found',
+  'not_in_channel',
+  'is_archived',
+  'access_denied',
+  'team_access_not_granted'
+])
+
+export function isSlackUnreadableChannelError(code: string): boolean {
+  return UNREADABLE_CHANNEL_ERRORS.has(code)
 }
 
 const KIND_PRIORITY: Record<SlackIntakeKind, number> = { mention: 0, dm: 1, 'thread-reply': 2 }

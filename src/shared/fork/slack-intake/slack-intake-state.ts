@@ -39,6 +39,9 @@ export type SlackIntakeState = {
   sources: Record<string, string>
   /** Slack thread (`<channel>/<thread ts>`, or `<channel>` for a DM's top level) -> the bot chat it goes to. */
   threadChats: Record<string, SlackIntakeThreadChat>
+  /** Channels this token cannot open (other org workspaces, Slack Connect, left or deleted) -> when
+   *  found; their threads are not read until the entry expires. */
+  unreadable: Record<string, number>
   lastPollAt: number | null
   lastSuccessAt: number | null
   lastError: string | null
@@ -52,6 +55,9 @@ export const SLACK_INTAKE_THREAD_CHAT_TTL_MS = 30 * 24 * 3600 * 1000
 export const SLACK_INTAKE_THREAD_CHAT_LIMIT = 500
 /** A DM conversation keeps its chat while active: a gap this long starts a new chat. */
 export const SLACK_INTAKE_DM_CHAT_IDLE_MS = 3 * 24 * 3600 * 1000
+/** An unreadable channel is tried again after this, so a later invite or new token recovers it. */
+export const SLACK_INTAKE_UNREADABLE_TTL_MS = 7 * 24 * 3600 * 1000
+export const SLACK_INTAKE_UNREADABLE_LIMIT = 200
 
 export const EMPTY_SLACK_INTAKE_STATE: SlackIntakeState = {
   watermarkTs: null,
@@ -60,6 +66,7 @@ export const EMPTY_SLACK_INTAKE_STATE: SlackIntakeState = {
   failures: {},
   sources: {},
   threadChats: {},
+  unreadable: {},
   lastPollAt: null,
   lastSuccessAt: null,
   lastError: null,
@@ -150,6 +157,7 @@ export function normalizeSlackIntakeState(value: unknown): SlackIntakeState {
     failures: numberRecord(raw.failures),
     sources: tsRecord(raw.sources),
     threadChats: threadChatRecord(raw.threadChats),
+    unreadable: numberRecord(raw.unreadable),
     lastPollAt: nullableNumber(raw.lastPollAt),
     lastSuccessAt: nullableNumber(raw.lastSuccessAt),
     lastError: typeof raw.lastError === 'string' ? raw.lastError : null,
@@ -165,4 +173,26 @@ export function withRecentOutcome(
   // A retried message keeps one row: its latest outcome.
   const rest = state.recent.filter((entry) => entry.key !== outcome.key)
   return { ...state, recent: [outcome, ...rest].slice(0, SLACK_INTAKE_RECENT_LIMIT) }
+}
+
+export function isSlackChannelUnreadable(
+  unreadable: Readonly<Record<string, number>>,
+  channelId: string,
+  nowMs: number
+): boolean {
+  const at = unreadable[channelId]
+  return at !== undefined && nowMs - at < SLACK_INTAKE_UNREADABLE_TTL_MS
+}
+
+/** Drops expired entries and keeps the newest up to the limit. */
+export function pruneSlackIntakeUnreadable(
+  unreadable: Readonly<Record<string, number>>,
+  nowMs: number
+): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(unreadable)
+      .filter(([channelId]) => isSlackChannelUnreadable(unreadable, channelId, nowMs))
+      .sort(([, left], [, right]) => right - left)
+      .slice(0, SLACK_INTAKE_UNREADABLE_LIMIT)
+  )
 }
