@@ -15,7 +15,14 @@ export type SlackIntakeStatus = {
   settings: SlackIntakeSettings
   token: SlackIntakeTokenStatus
   poller: SlackIntakePollerStatus
-  state: Omit<SlackIntakeState, 'handled' | 'failures' | 'sources' | 'threadChats'>
+  /** `unreadable` is missing from runtimes built before it existed. */
+  state: Omit<SlackIntakeState, 'handled' | 'failures' | 'sources' | 'threadChats' | 'unreadable'> &
+    Partial<Pick<SlackIntakeState, 'unreadable'>>
+}
+
+/** Channel ids whose threads intake skips because this token cannot open them. */
+export function slackIntakeUnreadableChannels(status: SlackIntakeStatus): string[] {
+  return Object.keys(status.state.unreadable ?? {})
 }
 
 /** Operations behind the runtime RPC methods, so behind Settings and the CLI alike. */

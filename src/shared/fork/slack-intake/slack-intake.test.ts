@@ -22,7 +22,11 @@ import {
   normalizeSlackIntakeSettings,
   type SlackIntakeSettings
 } from './slack-intake-settings'
-import { EMPTY_SLACK_INTAKE_STATE, type SlackIntakeState } from './slack-intake-state'
+import {
+  EMPTY_SLACK_INTAKE_STATE,
+  SLACK_INTAKE_UNREADABLE_TTL_MS,
+  type SlackIntakeState
+} from './slack-intake-state'
 
 const OWNER = 'U0OWNER01'
 const NOW = 1_800_000_000_000
@@ -62,7 +66,7 @@ function detected(
   messages: SlackIntakeMessage[],
   extra: Partial<SlackIntakeDetection> = {}
 ): () => Promise<SlackIntakeDetection> {
-  return async () => ({ messages, checked: {}, problems: [], ...extra })
+  return async () => ({ messages, checked: {}, problems: [], unreadable: {}, ...extra })
 }
 
 function handedTo(chatId: string | null = 'chat-1'): SlackHandOffResult {
@@ -346,7 +350,8 @@ const INPUT: SlackIntakeDetectInput = {
   nowMs: NOW,
   mentionOldestSeconds: NOW_S - 600,
   floorTs: `${NOW_S - 3600}.000000`,
-  sources: {}
+  sources: {},
+  unreadable: {}
 }
 
 describe('Slack intake detection', () => {
@@ -481,8 +486,103 @@ describe('Slack intake detection', () => {
       throw new RateLimited('Slack rate limit')
     }
     await expect(
-      new SlackIntakeDetector(api, (error) => error instanceof RateLimited).detect(INPUT)
+      new SlackIntakeDetector(api, { isTransient: (error) => error instanceof RateLimited }).detect(
+        INPUT
+      )
     ).rejects.toThrow('Slack rate limit')
+  })
+})
+
+describe('Slack intake unreadable channels', () => {
+  class SlackError extends Error {
+    constructor(readonly code: string) {
+      super(`Slack conversations.replies failed: ${code}`)
+    }
+  }
+  const unreadableOptions = {
+    isUnreadable: (error: unknown) =>
+      error instanceof SlackError && ['channel_not_found', 'not_in_channel'].includes(error.code)
+  }
+  const hidden = ts(900)
+  const hiddenToo = ts(800)
+  const open = ts(700)
+  const setup = (failure: string) => {
+    const api = fakeApi({
+      own: [
+        hit(300, { userId: OWNER, channelId: 'C0HIDDEN01', threadTs: hidden }),
+        hit(310, { userId: OWNER, channelId: 'C0HIDDEN01', threadTs: hiddenToo }),
+        hit(320, { userId: OWNER, threadTs: open })
+      ],
+      replies: { [`C0CHANNEL1/${open}`]: [raw(100, { threadTs: open })] }
+    })
+    const replies = api.replies
+    api.replies = async (channelId, threadTs, oldestTs) => {
+      if (channelId === 'C0HIDDEN01') {
+        api.calls.push(`replies ${channelId}/${threadTs}`)
+        throw new SlackError(failure)
+      }
+      return replies(channelId, threadTs, oldestTs)
+    }
+    const detector = new SlackIntakeDetector(api, unreadableOptions)
+    const tick = (state: SlackIntakeState, nowMs: number) =>
+      runSlackIntakeTick({
+        settings: { ...SETTINGS, kinds: ['thread-reply'] },
+        state,
+        nowMs,
+        detect: (input) => detector.detect(input),
+        handOff: async () => handedTo()
+      })
+    const replyCalls = () => api.calls.filter((call) => call.startsWith('replies'))
+    return { api, tick, replyCalls }
+  }
+
+  it('sets aside a channel the token cannot open, without an error, and skips it from then on', async () => {
+    const { api, tick, replyCalls } = setup('channel_not_found')
+    const first = await tick(stateAt(600), NOW)
+    expect(first.state.lastError).toBeNull()
+    expect(first.state.unreadable).toEqual({ C0HIDDEN01: NOW })
+    // One failed read covers the channel's other threads; readable threads are still read.
+    expect(replyCalls()).toEqual([
+      `replies C0HIDDEN01/${hidden}`,
+      `replies C0CHANNEL1/${open} from ${ts(320)}`
+    ])
+    expect(first.handedOff).toBe(1)
+
+    api.calls.length = 0
+    const second = await tick(first.state, NOW + 60_000)
+    expect(replyCalls()).toEqual([`replies C0CHANNEL1/${open} from ${NOW_S - 60}.000000`])
+    expect(second.state.unreadable).toEqual({ C0HIDDEN01: NOW })
+    expect(second.state.lastError).toBeNull()
+  })
+
+  it('tries an unreadable channel again once its entry expires', async () => {
+    const { api, tick, replyCalls } = setup('channel_not_found')
+    const fresh = await tick(
+      stateAt(600, { unreadable: { C0HIDDEN01: NOW - SLACK_INTAKE_UNREADABLE_TTL_MS + 1 } }),
+      NOW
+    )
+    expect(replyCalls()).toEqual([`replies C0CHANNEL1/${open} from ${ts(320)}`])
+    expect(fresh.state.unreadable).toEqual({
+      C0HIDDEN01: NOW - SLACK_INTAKE_UNREADABLE_TTL_MS + 1
+    })
+
+    api.calls.length = 0
+    const expired = await tick(
+      stateAt(600, { unreadable: { C0HIDDEN01: NOW - SLACK_INTAKE_UNREADABLE_TTL_MS } }),
+      NOW
+    )
+    expect(replyCalls()[0]).toBe(`replies C0HIDDEN01/${hidden}`)
+    expect(expired.state.unreadable).toEqual({ C0HIDDEN01: NOW })
+  })
+
+  it('still reports errors that are not about the channel', async () => {
+    const { tick } = setup('missing_scope')
+    const { state } = await tick(stateAt(600), NOW)
+    expect(state.unreadable).toEqual({})
+    expect(state.lastError).toBe(
+      'thread replies: Slack conversations.replies failed: missing_scope; ' +
+        'thread replies: Slack conversations.replies failed: missing_scope'
+    )
   })
 })
 

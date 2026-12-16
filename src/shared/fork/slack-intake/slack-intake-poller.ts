@@ -15,6 +15,7 @@ import {
   SLACK_INTAKE_DM_CHAT_IDLE_MS,
   SLACK_INTAKE_THREAD_CHAT_LIMIT,
   SLACK_INTAKE_THREAD_CHAT_TTL_MS,
+  pruneSlackIntakeUnreadable,
   withRecentOutcome,
   type SlackIntakeOutcome,
   type SlackIntakeState
@@ -147,7 +148,8 @@ export async function runSlackIntakeTick(
     nowMs,
     mentionOldestSeconds: slackIntakeWindowStart(state.watermarkTs, nowMs, settings.maxAgeHours),
     floorTs,
-    sources: state.sources
+    sources: state.sources,
+    unreadable: state.unreadable
   })
   const messages = detection.messages
     .filter((message) => slackTsSeconds(message.ts) >= floorSeconds)
@@ -263,6 +265,7 @@ export async function runSlackIntakeTick(
       Object.entries(sources).filter(([, ts]) => slackTsSeconds(ts) >= floorSeconds)
     ),
     threadChats: pruneThreadChats(state.threadChats, nowMs),
+    unreadable: pruneSlackIntakeUnreadable({ ...state.unreadable, ...detection.unreadable }, nowMs),
     lastError: failure ?? (detection.problems.join('; ') || null),
     ...(failure ? {} : { lastSuccessAt: nowMs })
   }
