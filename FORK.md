@@ -243,8 +243,8 @@ lock, CLI command and URL scheme, and with the updater off. Details and the reas
   Both apps share that key, so copied profiles and `~/.orca` credentials keep working.
 - **Before rebuilding, quit Orcastra.** Packaging replaces the bundle in `dist/` that it runs from.
 
-Local note: the owner's existing fork profile is `~/Library/Application Support/orca-slack`.
-Orcastra leaves it alone; to move its data over, see
+A profile from an earlier fork build (for example `~/Library/Application Support/orca-slack`)
+is left alone; to move its data over, see
 [Use your existing fork profile](fork/features/branding.md#use-your-existing-fork-profile).
 
 ## Shared fork seams (`fork(core)`)

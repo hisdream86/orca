@@ -18,7 +18,7 @@ describe('parseSignInWatchLine', () => {
       tshAt('0.0.0.0:50089'),
       '127.0.0.1:50090 0.0.0.0:* users:(("tshd",pid=9,fd=3))',
       '127.0.0.1:50091 0.0.0.0:* users:(("ssh",pid=9,fd=3))',
-      '127.0.0.1:50092 0.0.0.0:* users:(("teleport",pid=9,fd=3))',
+      '127.0.0.1:50092 0.0.0.0:* users:(("sshd",pid=9,fd=3))',
       '127.0.0.1:40789 0.0.0.0:* users:(("orca-agents",pid=1504,fd=3))',
       '127.0.0.1:40790 0.0.0.0:* users:(("claude-helper",pid=9,fd=3))',
       '127.0.0.1:40791 0.0.0.0:* users:(("node",pid=8,fd=3),("claude",pid=9,fd=4))',
@@ -90,7 +90,7 @@ function harness(excluded: number[] = [16768, 6768]) {
     isListening: async (port) => busy.has(port)
   }
   const forwarder = new SignInForwarder(
-    'kevin-orca',
+    'my-pod',
     { ...deps, onChange: () => undefined, log: (message) => logs.push(message) },
     new Set(excluded)
   )
@@ -114,20 +114,15 @@ describe('SignInForwarder', () => {
     const h = harness()
     h.forwarder.start()
     expect(h.watchers()).toHaveLength(1)
-    expect(h.watchers()[0].args.slice(0, 4)).toEqual([
-      'ssh',
-      'kevin-orca',
-      '--disable-autostart',
-      '--'
-    ])
+    expect(h.watchers()[0].args.slice(0, 4)).toEqual(['ssh', 'my-pod', '--disable-autostart', '--'])
 
     h.watchers()[0].line(ports(claudeAt('127.0.0.1:52125')))
     await tick()
     expect(h.forwards().map((child) => child.args)).toEqual([
-      ['port-forward', 'kevin-orca', '--tcp', '52125:52125', '--disable-autostart']
+      ['port-forward', 'my-pod', '--tcp', '52125:52125', '--disable-autostart']
     ])
     expect(h.forwarder.snapshot()).toEqual({
-      workspace: 'kevin-orca',
+      workspace: 'my-pod',
       watching: true,
       ports: [{ port: 52125, phase: 'forwarding' }]
     })
@@ -238,7 +233,7 @@ describe('SignInForwarder', () => {
     h.watchers()[0].line(ports(tshAt('127.0.0.1:50088')))
     await tick()
     expect(h.forwards().map((child) => child.args)).toEqual([
-      ['port-forward', 'kevin-orca', '--tcp', '50088:50088', '--disable-autostart']
+      ['port-forward', 'my-pod', '--tcp', '50088:50088', '--disable-autostart']
     ])
     h.watchers()[0].line(ports())
     await tick()

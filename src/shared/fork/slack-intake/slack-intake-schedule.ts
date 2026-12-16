@@ -5,11 +5,12 @@ import { jsonArray, jsonRecord } from './slack-intake-json'
 
 export const SLACK_INTAKE_MIN_POLL_SECONDS = 30
 export const SLACK_INTAKE_MAX_POLL_SECONDS = 3600
-export const SLACK_INTAKE_DEFAULT_TIMEZONE = 'Asia/Seoul'
 export const SLACK_INTAKE_MAX_WINDOWS = 8
 
 /** `kr`: Korean public holidays from Google's public calendar; `none`: no holidays. */
 export type SlackIntakeHolidayCalendar = 'kr' | 'none'
+
+export const SLACK_INTAKE_DEFAULT_HOLIDAYS: SlackIntakeHolidayCalendar = 'none'
 
 export type SlackIntakeScheduleWindow = {
   /** ISO weekdays, 1 = Monday ... 7 = Sunday, ascending. */
@@ -49,6 +50,11 @@ export function canonicalTimezone(value: unknown): string | null {
   } catch {
     return null
   }
+}
+
+/** The zone this host's clock is set to, or UTC when the runtime cannot name it. */
+export function slackIntakeDefaultTimezone(): string {
+  return canonicalTimezone(new Intl.DateTimeFormat().resolvedOptions().timeZone) ?? 'UTC'
 }
 
 /** `HH:MM` -> minutes after midnight, 0..1440. */
@@ -105,13 +111,16 @@ export function normalizeSlackIntakeSchedule(
     fallbackIntervalSeconds
   )
   return {
-    timezone: canonicalTimezone(raw.timezone) ?? SLACK_INTAKE_DEFAULT_TIMEZONE,
+    timezone: canonicalTimezone(raw.timezone) ?? slackIntakeDefaultTimezone(),
     defaultIntervalSeconds,
     windows: jsonArray(raw.windows)
       .map((window) => normalizeWindow(window, defaultIntervalSeconds))
       .filter((window): window is SlackIntakeScheduleWindow => window !== null)
       .slice(0, SLACK_INTAKE_MAX_WINDOWS),
-    holidays: raw.holidays === 'none' ? 'none' : 'kr'
+    holidays:
+      raw.holidays === 'kr' || raw.holidays === 'none'
+        ? raw.holidays
+        : SLACK_INTAKE_DEFAULT_HOLIDAYS
   }
 }
 

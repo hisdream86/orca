@@ -8,7 +8,7 @@ import {
 } from './coder-tunnel-policy'
 import { CoderTunnelSupervisor } from './coder-tunnel-supervisor'
 
-const CONFIG = { workspace: 'kevin-orca', remotePort: 6768, localPort: 16768 }
+const CONFIG = { workspace: 'my-pod', remotePort: 6768, localPort: 16768 }
 
 type FakeChild = {
   args: string[]
@@ -82,7 +82,7 @@ describe('CoderTunnelSupervisor', () => {
     expect(h.children).toHaveLength(1)
     expect(h.children[0].args).toEqual([
       'port-forward',
-      'kevin-orca',
+      'my-pod',
       '--tcp',
       '16768:6768',
       '--disable-autostart'
@@ -181,7 +181,7 @@ describe('CoderTunnelSupervisor', () => {
     h.children[0].exit({ code: 1, signal: null })
     await tick()
     expect(h.phase()).toBe('workspace-stopped')
-    expect(h.workspaceQueries).toEqual(['kevin-orca'])
+    expect(h.workspaceQueries).toEqual(['my-pod'])
 
     h.setWorkspace('running')
     await tick(CODER_TUNNEL_TIMING.blockedRetryMs)
@@ -269,31 +269,27 @@ describe('coder tunnel settings and coder output', () => {
     expect(
       normalizeCoderTunnelSettings({
         environments: {
-          good: { workspace: 'kevin-orca', localPort: 16768 },
+          good: { workspace: 'my-pod', localPort: 16768 },
           badPort: { workspace: 'x', localPort: 70000 },
           badName: { workspace: 'has space', localPort: 1 }
         }
       })
     ).toEqual({
-      environments: { good: { workspace: 'kevin-orca', remotePort: 6768, localPort: 16768 } }
+      environments: { good: { workspace: 'my-pod', remotePort: 6768, localPort: 16768 } }
     })
     expect(() => validateCoderTunnelConfig({ workspace: '-x', localPort: 1 })).toThrow()
   })
 
   it('reads the workspace state from `coder list -o json`', () => {
-    const list = (status: string, transition: string, name = 'kevin-orca', owner = 'kevin') =>
+    const list = (status: string, transition: string, name = 'my-pod', owner = 'alice') =>
       JSON.stringify([{ name, owner_name: owner, latest_build: { status, transition } }])
-    expect(coderWorkspaceStateFromList(list('running', 'start'), 'kevin-orca')).toBe('running')
-    expect(coderWorkspaceStateFromList(list('stopped', 'stop'), 'kevin-orca')).toBe('stopped')
-    expect(coderWorkspaceStateFromList(list('starting', 'start'), 'kevin-orca')).toBe('starting')
-    expect(coderWorkspaceStateFromList(list('failed', 'start'), 'kevin-orca')).toBe('stopped')
+    expect(coderWorkspaceStateFromList(list('running', 'start'), 'my-pod')).toBe('running')
+    expect(coderWorkspaceStateFromList(list('stopped', 'stop'), 'my-pod')).toBe('stopped')
+    expect(coderWorkspaceStateFromList(list('starting', 'start'), 'my-pod')).toBe('starting')
+    expect(coderWorkspaceStateFromList(list('failed', 'start'), 'my-pod')).toBe('stopped')
     expect(coderWorkspaceStateFromList(list('running', 'start'), 'other')).toBe('missing')
-    expect(coderWorkspaceStateFromList(list('running', 'start'), 'kevin/kevin-orca')).toBe(
-      'running'
-    )
-    expect(coderWorkspaceStateFromList(list('running', 'start'), 'someone/kevin-orca')).toBe(
-      'missing'
-    )
-    expect(coderWorkspaceStateFromList('not json', 'kevin-orca')).toBe('unknown')
+    expect(coderWorkspaceStateFromList(list('running', 'start'), 'alice/my-pod')).toBe('running')
+    expect(coderWorkspaceStateFromList(list('running', 'start'), 'someone/my-pod')).toBe('missing')
+    expect(coderWorkspaceStateFromList('not json', 'my-pod')).toBe('unknown')
   })
 })

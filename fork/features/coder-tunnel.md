@@ -34,7 +34,7 @@ persistence. Nothing outlives the app.
   - Stopped on app quit (`will-quit`) and when the setting is cleared or the environment removed.
 - **Before connecting:** each status probe of an environment with the setting waits (up to 20 s)
   for its tunnel. A tunnel that is not up answers the probe itself with `runtime_unavailable` and a
-  reason such as "Coder tunnel: workspace kevin-orca is stopped ...", which shows as the
+  reason such as "Coder tunnel: workspace my-pod is stopped ...", which shows as the
   environment's problem.
 - **State next to the environment:** a "Coder: connected / reconnecting / workspace stopped /
   coder not logged in / ..." label beside the server's name in the Servers list (its tooltip has the last error), and the
@@ -44,9 +44,9 @@ persistence. Nothing outlives the app.
   that opens it is sent back to that port:
   - `claude` signing in to an HTTP MCP server (`/mcp`): a random port, redirect to
     `http://localhost:<port>/callback`.
-  - `tsh login --auth=okta_saml_connector` (Teleport SSO; the pod's `tsh-login` pins
-    `--bind-addr=127.0.0.1:50088`): it prints `http://127.0.0.1:<port>/...` and Okta redirects back
-    to `127.0.0.1:<port>/callback`, so no paste step (`tsh-login-paste`) is needed.
+  - `tsh login` with an SSO connector (a fixed port when `--bind-addr=127.0.0.1:<port>` is
+    passed): it prints `http://127.0.0.1:<port>/...` and the identity provider redirects back to
+    `127.0.0.1:<port>/callback`, so no paste step is needed.
 
   While the tunnel runs, Orcastra forwards each such port to the same port here, so opening the
   link on this computer just works.
@@ -57,8 +57,8 @@ persistence. Nothing outlives the app.
     stays open; closing it (stop, quit, or the app dying) ends the pod loop at once.
   - **Which ports:** listeners on a loopback address (127.0.0.0/8, ::1), port 1024 or above, whose
     owning process is named exactly `claude` or `tsh` (`SIGN_IN_PROCESS_NAMES`, a deliberately
-    small allowlist; add a name there to cover another tool). On the owner's pod the Orcastra
-    server's claude sessions (`--output-format stream-json`) hold no listening port; only an
+    small allowlist; add a name there to cover another tool). On a pod running the Orcastra
+    server, its claude sessions (`--output-format stream-json`) hold no listening port; only an
     interactive claude signing in did, a few seconds per sign-in, and `tsh` listens only while
     `tsh login` waits for its callback. So no further filtering is done. An allowed listener that
     is not a callback would only be reachable from this computer's loopback, like the tunnel
@@ -92,25 +92,24 @@ orca coder-tunnel status
 `<server>` is a saved environment's id or name (`orca environment list`). These are local
 commands, like `orca environment add`: they edit this computer's profile.
 
-## Owner setup (after the next build)
+## Example setup
 
-The owner's saved environment **coder-pod** points at `ws://127.0.0.1:16768`, served today by a
-manual `coder port-forward kevin-orca --tcp 16768:6768`. Once a build with this feature runs:
+Say a saved environment **coder-pod** points at `ws://127.0.0.1:16768`, served by a manual
+`coder port-forward my-pod --tcp 16768:6768`. With this feature:
 
 ```sh
-orcastra coder-tunnel set coder-pod --workspace kevin-orca --local-port 16768   # remote 6768 is the default
+orcastra coder-tunnel set coder-pod --workspace my-pod --local-port 16768   # remote 6768 is the default
 orcastra coder-tunnel status
 ```
 
 or Settings -> Remote Orcastra Servers -> Open through Coder -> coder-pod -> Set up: workspace
-`kevin-orca`, remote port 6768, local port 16768. While a manual port-forward still holds 16768,
+`my-pod`, remote port 6768, local port 16768. While a manual port-forward still holds 16768,
 the state reads "connected (existing tunnel)"; stop it and Orcastra starts its own within 15 s.
 No script or LaunchAgent is needed.
 
-MCP and Teleport sign-ins from the pod also need nothing more: the old
-`scripts/mcp-login-forward.sh` can be stopped once this build runs. While both run they race for
-each claude port; whichever binds first serves it and Orcastra marks the port "in use on this
-computer", so sign-ins still work.
+MCP and `tsh` sign-ins from the pod need nothing more, so a separate sign-in forwarding script
+can be stopped. While both run they race for each port; whichever binds first serves it and
+Orcastra marks the port "in use on this computer", so sign-ins still work.
 
 ## Layout
 
@@ -167,7 +166,7 @@ closing mid-check, watch restart and silence, stop, and that coder output never 
 
 - With the manual port-forward running: coder-pod shows "Coder: connected (existing tunnel)" and
   connects.
-- Stop the manual port-forward: within 15 s Orcastra starts `coder port-forward kevin-orca --tcp
+- Stop the manual port-forward: within 15 s Orcastra starts `coder port-forward my-pod --tcp
   16768:6768 --disable-autostart` (visible in `ps`), the label reads "Coder: connected" and
   coder-pod reconnects.
 - `kill` that coder process: the label shows reconnecting, coder is back within a few seconds.
@@ -176,8 +175,8 @@ closing mid-check, watch restart and silence, stop, and that coder output never 
   brings it back within 30 s.
 - Stopping the workspace shows "workspace stopped" and never starts it.
 - `orcastra coder-tunnel status` reflects the same state; `orca serve` starts no coder.
-- In the pod, `claude` -> `/mcp` -> sign in (or `tsh-login`): within ~2 s `ps` shows
-  `coder port-forward kevin-orca --tcp <port>:<port> --disable-autostart`, the chip shows "sign-in
+- In the pod, `claude` -> `/mcp` -> sign in (or `tsh login`): within ~2 s `ps` shows
+  `coder port-forward my-pod --tcp <port>:<port> --disable-autostart`, the chip shows "sign-in
   forward: <port>", and opening the printed link on this computer completes the sign-in. When the
   tool closes the port, the forward stops. Quit: no `coder ssh` or port-forward is left here, and no
   `orcastra-signin-ports` loop is left in the pod.

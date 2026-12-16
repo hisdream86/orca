@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   isSlackIntakeHolidayRefreshDue,
   parseSlackIntakeHolidayIcs,
   slackIntakeHolidayLookup
 } from './slack-intake-holidays'
 import {
+  slackIntakeDefaultTimezone,
   slackIntakePollPlan,
   slackIntakeWake,
   type SlackIntakeSchedule
@@ -18,14 +19,14 @@ import {
 const MIN = 60_000
 const HOUR = 60 * MIN
 
-// The owner's schedule; instants are UTC like the pod's clock, KST = UTC+9.
-const OWNER: SlackIntakeSchedule = {
+// A sample schedule; instants are UTC like a server's clock, KST = UTC+9.
+const SEOUL: SlackIntakeSchedule = {
   timezone: 'Asia/Seoul',
   defaultIntervalSeconds: 600,
   windows: [{ days: [1, 2, 3, 4, 5], start: '08:00', end: '20:00', intervalSeconds: 60 }],
   holidays: 'kr'
 }
-const settings = { pollIntervalSeconds: 60, schedule: OWNER }
+const settings = { pollIntervalSeconds: 60, schedule: SEOUL }
 const christmas = slackIntakeHolidayLookup({
   dates: ['2026-12-25'],
   fetchedAt: 1,
@@ -72,7 +73,7 @@ describe('slack intake schedule', () => {
   it('follows the zone across a DST change', () => {
     const ny = {
       pollIntervalSeconds: 60,
-      schedule: { ...OWNER, timezone: 'America/New_York' }
+      schedule: { ...SEOUL, timezone: 'America/New_York' }
     }
     // 08:00 EST is 13:00 UTC on Fri 2026-03-06; 08:00 EDT is 12:00 UTC on Mon 2026-03-09.
     expect(
@@ -183,10 +184,10 @@ describe('slack intake settings with a schedule', () => {
       }
     })
     expect(settings.schedule).toEqual({
-      timezone: 'Asia/Seoul',
+      timezone: slackIntakeDefaultTimezone(),
       defaultIntervalSeconds: 60,
       windows: [{ days: [1, 5], start: '08:00', end: '20:00', intervalSeconds: 30 }],
-      holidays: 'kr'
+      holidays: 'none'
     })
     expect(normalizeSlackIntakeSettings({ schedule: 'on' }).schedule).toBeNull()
   })
@@ -194,16 +195,37 @@ describe('slack intake settings with a schedule', () => {
   it('merges schedule patches and clears with null', () => {
     const fixed = normalizeSlackIntakeSettings({ pollIntervalSeconds: 90 })
     const first = applySlackIntakeSettingsPatch(fixed, {
-      schedule: { windows: OWNER.windows }
+      schedule: { windows: SEOUL.windows, timezone: 'Asia/Seoul', holidays: 'kr' }
     })
-    expect(first.schedule).toEqual({ ...OWNER, defaultIntervalSeconds: 90 })
+    expect(first.schedule).toEqual({ ...SEOUL, defaultIntervalSeconds: 90 })
     const second = applySlackIntakeSettingsPatch(first, {
       schedule: { defaultIntervalSeconds: 600 },
       maxAgeHours: 12
     })
-    expect(second.schedule).toEqual(OWNER)
-    expect(applySlackIntakeSettingsPatch(second, { enabled: true }).schedule).toEqual(OWNER)
+    expect(second.schedule).toEqual(SEOUL)
+    expect(applySlackIntakeSettingsPatch(second, { enabled: true }).schedule).toEqual(SEOUL)
     expect(applySlackIntakeSettingsPatch(second, { schedule: null }).schedule).toBeNull()
+  })
+})
+
+describe('slack intake schedule defaults', () => {
+  const tz = process.env.TZ
+  afterEach(() => {
+    if (tz === undefined) {
+      delete process.env.TZ
+    } else {
+      process.env.TZ = tz
+    }
+  })
+
+  it('starts a first schedule in the host timezone without holidays, and keeps saved ones', () => {
+    process.env.TZ = 'America/New_York'
+    const first = applySlackIntakeSettingsPatch(normalizeSlackIntakeSettings({}), {
+      schedule: { windows: SEOUL.windows }
+    })
+    expect(first.schedule?.timezone).toBe('America/New_York')
+    expect(first.schedule?.holidays).toBe('none')
+    expect(normalizeSlackIntakeSettings({ schedule: SEOUL }).schedule).toEqual(SEOUL)
   })
 })
 

@@ -24,7 +24,7 @@ export const FORK_CODER_TUNNEL_SPECS: CommandSpec[] = [
       '<server> is a saved environment id or name, as in `orca environment list`. Its address should be ws://127.0.0.1:<local-port>.',
       'Runs `coder port-forward <workspace> --tcp <local-port>:<remote-port> --disable-autostart`: a stopped workspace is reported, never started. An existing listener on the local port is reused.'
     ],
-    examples: ['orca coder-tunnel set coder-pod --workspace kevin-orca --local-port 16768']
+    examples: ['orca coder-tunnel set coder-pod --workspace my-pod --local-port 16768']
   },
   {
     path: ['coder-tunnel', 'clear'],

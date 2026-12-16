@@ -17,7 +17,7 @@ const now = Date.now()
 const SEEDS: (WorkspaceSeed & { inputAgo?: number; createdAgo: number })[] = [
   {
     id: 'idle-today',
-    name: 'sbgenai#11027 review',
+    name: 'repo#123 review',
     inputAgo: 35 * MINUTE,
     createdAgo: 2 * DAY,
     agents: [
@@ -26,7 +26,7 @@ const SEEDS: (WorkspaceSeed & { inputAgo?: number; createdAgo: number })[] = [
   },
   {
     id: 'idle-2d',
-    name: 'LGE UK login schedule (FDT-5057)',
+    name: 'Login page schedule (PROJ-42)',
     inputAgo: 2 * DAY,
     createdAgo: 3 * DAY,
     agents: [
@@ -41,7 +41,7 @@ const SEEDS: (WorkspaceSeed & { inputAgo?: number; createdAgo: number })[] = [
   },
   {
     id: 'idle-4d',
-    name: 'soda#5512 review: session token expiry',
+    name: 'api#456 review: session token expiry',
     inputAgo: 4 * DAY,
     createdAgo: 5 * DAY,
     agents: [
@@ -56,7 +56,7 @@ const SEEDS: (WorkspaceSeed & { inputAgo?: number; createdAgo: number })[] = [
   },
   {
     id: 'idle-bot-9d',
-    name: 'co-d deploy flag cleanup',
+    name: 'Deploy flag cleanup',
     createdAgo: 9 * DAY,
     agents: [],
     lastActivityMinutesAgo: 600
