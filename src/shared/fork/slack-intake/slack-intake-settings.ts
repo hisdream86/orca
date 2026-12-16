@@ -1,4 +1,15 @@
 import { jsonRecord } from './slack-intake-json'
+import {
+  boundedPollSeconds,
+  normalizeSlackIntakeSchedule,
+  SLACK_INTAKE_DEFAULT_TIMEZONE,
+  type SlackIntakeSchedule
+} from './slack-intake-schedule'
+
+export {
+  SLACK_INTAKE_MAX_POLL_SECONDS,
+  SLACK_INTAKE_MIN_POLL_SECONDS
+} from './slack-intake-schedule'
 
 /** What the poller detects: @mentions of the owner, replies in threads the owner took part in, DMs. */
 export type SlackIntakeKind = 'mention' | 'thread-reply' | 'dm'
@@ -16,7 +27,10 @@ export type SlackIntakeSettings = {
   ownerUserId: string | null
   /** Slack workspace URL from auth.test, e.g. https://acme.slack.com/ (display only). */
   teamUrl: string | null
+  /** Seconds between polls when there is no schedule. */
   pollIntervalSeconds: number
+  /** Time-of-day intervals; null polls every pollIntervalSeconds. */
+  schedule: SlackIntakeSchedule | null
   /** Mentions by these Slack users are never handled (default: the GitHub app's notifications). */
   excludeUserIds: string[]
   maxAgeHours: number
@@ -27,8 +41,6 @@ export type SlackIntakeSettings = {
 }
 
 export const SLACK_INTAKE_DEFAULT_EXCLUDED_USER = 'U01U66ZPHFG'
-export const SLACK_INTAKE_MIN_POLL_SECONDS = 30
-export const SLACK_INTAKE_MAX_POLL_SECONDS = 3600
 export const SLACK_INTAKE_MAX_AGE_HOURS_LIMIT = 24 * 7
 export const SLACK_INTAKE_DEFAULT_BOT = 'Taskcatcher'
 
@@ -37,6 +49,7 @@ export const DEFAULT_SLACK_INTAKE_SETTINGS: SlackIntakeSettings = {
   ownerUserId: null,
   teamUrl: null,
   pollIntervalSeconds: 60,
+  schedule: null,
   excludeUserIds: [SLACK_INTAKE_DEFAULT_EXCLUDED_USER],
   maxAgeHours: 24,
   handoffBot: SLACK_INTAKE_DEFAULT_BOT,
@@ -86,16 +99,16 @@ export function normalizeSlackIntakeSettings(value: unknown): SlackIntakeSetting
     /^https:\/\/[a-z0-9.-]+\.slack\.com\/?$/i.test(input.teamUrl)
       ? input.teamUrl
       : null
+  const pollIntervalSeconds = boundedPollSeconds(
+    input.pollIntervalSeconds,
+    defaults.pollIntervalSeconds
+  )
   return {
     enabled: input.enabled === true,
     ownerUserId: normalizeSlackUserId(input.ownerUserId),
     teamUrl,
-    pollIntervalSeconds: boundedInteger(
-      input.pollIntervalSeconds,
-      SLACK_INTAKE_MIN_POLL_SECONDS,
-      SLACK_INTAKE_MAX_POLL_SECONDS,
-      defaults.pollIntervalSeconds
-    ),
+    pollIntervalSeconds,
+    schedule: normalizeSlackIntakeSchedule(input.schedule, pollIntervalSeconds),
     excludeUserIds: [...new Set(excluded)],
     maxAgeHours: boundedInteger(
       input.maxAgeHours,
@@ -108,14 +121,33 @@ export function normalizeSlackIntakeSettings(value: unknown): SlackIntakeSetting
   }
 }
 
-/** Fields a caller may change; ownerUserId and teamUrl come only from auth.test. */
-export type SlackIntakeSettingsPatch = Partial<Omit<SlackIntakeSettings, 'ownerUserId' | 'teamUrl'>>
+/** Fields a caller may change; ownerUserId and teamUrl come only from auth.test. `schedule`
+ *  null clears it; an object changes only the fields it names, starting from the current
+ *  schedule or, when there is none, Asia/Seoul with the fixed interval and no windows. */
+export type SlackIntakeSettingsPatch = Partial<
+  Omit<SlackIntakeSettings, 'ownerUserId' | 'teamUrl' | 'schedule'>
+> & { schedule?: Partial<SlackIntakeSchedule> | null }
+
+function definedFields(value: unknown): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(jsonRecord(value)).filter(([, v]) => v !== undefined))
+}
 
 export function applySlackIntakeSettingsPatch(
   current: SlackIntakeSettings,
   patch: unknown
 ): SlackIntakeSettings {
-  const { ownerUserId: _owner, teamUrl: _team, ...rest } = jsonRecord(patch)
-  const defined = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined))
-  return normalizeSlackIntakeSettings({ ...current, ...defined })
+  const { ownerUserId: _owner, teamUrl: _team, schedule, ...rest } = definedFields(patch)
+  const next: Record<string, unknown> = { ...current, ...rest }
+  if (schedule === null) {
+    next.schedule = null
+  } else if (schedule !== undefined) {
+    const base: SlackIntakeSchedule = current.schedule ?? {
+      timezone: SLACK_INTAKE_DEFAULT_TIMEZONE,
+      defaultIntervalSeconds: current.pollIntervalSeconds,
+      windows: [],
+      holidays: 'kr'
+    }
+    next.schedule = { ...base, ...definedFields(schedule) }
+  }
+  return normalizeSlackIntakeSettings(next)
 }

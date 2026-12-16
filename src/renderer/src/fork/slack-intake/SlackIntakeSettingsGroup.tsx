@@ -21,6 +21,7 @@ import { useSlackIntakeText } from './slack-intake-text'
 import { isSlackIntakeMissingOnHost, slackIntakeHostClient } from './slack-intake-host-client'
 import { useSlackIntakeHostScope } from './slack-intake-host-scope'
 import { SlackIntakeHandoffRow } from './SlackIntakeHandoffRow'
+import { SlackIntakeScheduleRow } from './SlackIntakeScheduleRow'
 import { SlackIntakeStatusRow } from './SlackIntakeStatusRow'
 
 type Entry = ReturnType<typeof getSlackIntakeSearchEntry>
@@ -284,6 +285,7 @@ function SlackIntakeHostGroup({
             </form>
           }
         />
+        <SlackIntakeScheduleRow status={status} />
         <SlackIntakeHandoffRow
           settings={settings}
           busy={busy}

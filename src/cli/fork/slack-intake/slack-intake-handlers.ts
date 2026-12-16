@@ -9,7 +9,16 @@ import {
   SLACK_INTAKE_KINDS
 } from '../../../shared/fork/slack-intake/slack-intake-settings'
 import {
+  canonicalTimezone,
+  type SlackIntakeSchedule
+} from '../../../shared/fork/slack-intake/slack-intake-schedule'
+import {
+  parseSlackIntakeInterval,
+  parseSlackIntakeWindows
+} from '../../../shared/fork/slack-intake/slack-intake-schedule-syntax'
+import {
   slackIntakeArchiveFailing,
+  slackIntakePlanLines,
   slackIntakeUnreadableChannels,
   type SlackIntakeStatus
 } from '../../../shared/fork/slack-intake/slack-intake-status'
@@ -36,6 +45,10 @@ async function call(context: HandlerContext, method: string, params?: unknown): 
 
 function time(ms: number | null): string {
   return ms === null ? 'never' : new Date(ms).toISOString().replace('T', ' ').slice(0, 19)
+}
+
+function utc(ms: number): string {
+  return `${time(ms).slice(0, 16)} UTC`
 }
 
 function archiveLines(status: SlackIntakeStatus): string[] {
@@ -65,7 +78,8 @@ export function formatStatus(status: SlackIntakeStatus): string {
     `Owner: ${settings.ownerUserId ?? 'unknown'}${settings.teamUrl ? ` (${settings.teamUrl})` : ''}`,
     `Token: ${token.saved ? `saved, sealed ${token.sealing}` : 'not saved'}${token.sealingNote ? ` (${token.sealingNote})` : ''}`,
     `Hand-off bot: ${settings.handoffBot} · kinds: ${settings.kinds.join(', ') || 'none'}`,
-    `Interval ${settings.pollIntervalSeconds}s · max age ${settings.maxAgeHours}h`,
+    ...slackIntakePlanLines(status, utc),
+    `Max age ${settings.maxAgeHours}h`,
     `Excluded users: ${settings.excludeUserIds.join(', ') || 'none'}`,
     `Last poll: ${time(state.lastPollAt)} · last success: ${time(state.lastSuccessAt)}`,
     ...(state.lastError ? [`Last error: ${state.lastError}`] : []),
@@ -119,6 +133,52 @@ function kindsFlag(context: HandlerContext): string[] | undefined {
   return kinds
 }
 
+function invalid(error: unknown): RuntimeClientError {
+  return new RuntimeClientError(
+    'invalid_argument',
+    error instanceof Error ? error.message : String(error)
+  )
+}
+
+/** `--schedule off` clears; any other schedule flag changes only the fields it names. */
+function scheduleFlags(context: HandlerContext): Partial<SlackIntakeSchedule> | null | undefined {
+  const windows = getOptionalStringFlagAllowingEmpty(context.flags, 'schedule')
+  const fallback = getOptionalStringFlag(context.flags, 'schedule-default')
+  const timezone = getOptionalStringFlag(context.flags, 'timezone')
+  const holidays = getOptionalStringFlag(context.flags, 'holidays')
+  if (windows?.trim().toLowerCase() === 'off') {
+    if (fallback !== undefined || timezone !== undefined || holidays !== undefined) {
+      throw invalid(new Error('--schedule off removes the schedule; pass no other schedule flags.'))
+    }
+    return null
+  }
+  const fields: Partial<SlackIntakeSchedule> = {}
+  try {
+    if (windows !== undefined) {
+      fields.windows = parseSlackIntakeWindows(windows)
+    }
+    if (fallback !== undefined) {
+      fields.defaultIntervalSeconds = parseSlackIntakeInterval(fallback)
+    }
+  } catch (error) {
+    throw invalid(error)
+  }
+  if (timezone !== undefined) {
+    const zone = canonicalTimezone(timezone)
+    if (!zone) {
+      throw invalid(new Error(`Unknown timezone "${timezone}"; use an IANA name like Asia/Seoul.`))
+    }
+    fields.timezone = zone
+  }
+  if (holidays !== undefined) {
+    if (holidays !== 'kr' && holidays !== 'none') {
+      throw invalid(new Error('--holidays must be kr or none.'))
+    }
+    fields.holidays = holidays
+  }
+  return Object.keys(fields).length > 0 ? fields : undefined
+}
+
 export const FORK_SLACK_INTAKE_HANDLERS: Record<string, CommandHandler> = {
   'slack-intake status': (context) => call(context, FORK_SLACK_INTAKE_RPC.status),
   'slack-intake enable': (context) =>
@@ -133,6 +193,7 @@ export const FORK_SLACK_INTAKE_HANDLERS: Record<string, CommandHandler> = {
       kinds: kindsFlag(context),
       pollIntervalSeconds: integerFlag(context, 'interval'),
       maxAgeHours: integerFlag(context, 'max-age'),
+      schedule: scheduleFlags(context),
       excludeUserIds: exclude
         ?.split(',')
         .map((id) => id.trim())
