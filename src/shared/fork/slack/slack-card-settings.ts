@@ -1,6 +1,6 @@
 /** Fork-only Slack display settings, stored in their own userData file, never in GlobalSettings. */
 export type SlackCardSettings = {
-  /** Linked threads as rows on the sidebar workspace card, after its agent rows. */
+  /** The latest linked thread's label beside the card's Slack badge; the key predates the badge. */
   showThreadsOnCards: boolean
 }
 

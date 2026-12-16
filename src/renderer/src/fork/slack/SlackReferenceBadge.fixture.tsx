@@ -6,6 +6,7 @@ import {
   seedWorkspaces,
   type WorkspaceSeed
 } from '@/components/sidebar/worktree-card-slot-fixture-seeds'
+import { useAppStore } from '@/store'
 import { slackThreadReference } from '../../../../shared/fork/slack/slack-thread-url'
 
 const now = Date.now()
@@ -15,7 +16,7 @@ const thread = (n: number, title?: string) => ({
 })
 const seeds: WorkspaceSeed[] = [
   {
-    id: 'slack-rows-many',
+    id: 'slack-badge-many',
     name: 'deploy-review',
     agents: [
       { agentType: 'claude', state: 'working', minutesAgo: 2, prompt: 'Fix the deploy check' },
@@ -23,22 +24,22 @@ const seeds: WorkspaceSeed[] = [
     ]
   },
   {
-    id: 'slack-rows-unlabeled',
+    id: 'slack-badge-unlabeled',
     name: 'one-thread',
     agents: [{ agentType: 'claude', state: 'done', minutesAgo: 4, message: 'Done' }]
   },
-  { id: 'slack-rows-quiet', name: 'no-agents', agents: [] }
+  { id: 'slack-badge-quiet', name: 'no-agents', agents: [] }
 ]
 const linked: Record<string, ReturnType<typeof thread>[]> = {
-  'slack-rows-many': [
+  'slack-badge-many': [
     thread(1, '#api · deploy review'),
     thread(2, '#incidents · 502s on checkout'),
-    thread(3, '#design · sidebar rows'),
+    thread(3, 'DM · Dana · 11:40'),
     thread(4, '#api · rate limits'),
-    thread(5)
+    thread(5, '#support-kr · 13:15')
   ],
-  'slack-rows-unlabeled': [thread(6)],
-  'slack-rows-quiet': [thread(7, '#eng · release notes'), thread(8, '#qa · flaky e2e')]
+  'slack-badge-unlabeled': [thread(6)],
+  'slack-badge-quiet': [thread(7, '#eng · release notes'), thread(8, '#qa · flaky e2e')]
 }
 const worktrees = seeds.map((seed) => ({
   ...makeWorktree(seed, now),
@@ -63,17 +64,21 @@ function Cards() {
 
 export const cards = defineFixture({
   width: 300,
-  setup: () => seedWorkspaces(seeds, now),
+  setup: () => {
+    seedWorkspaces(seeds, now)
+    // The Slack badge draws with the card's issue badges.
+    useAppStore.setState({ worktreeCardProperties: ['status', 'inline-agents', 'issue'] })
+  },
   render: () => <Cards />
 })
 
-export const expanded = defineFixture({
+export const open = defineFixture({
   ...cards,
   interact: async (frame) => {
-    // Rows mount after the settings store publishes, one commit after first paint.
+    // The latest hint mounts after the settings store publishes, one commit after first paint.
     await new Promise((resolve) => setTimeout(resolve, 100))
-    frame.querySelector<HTMLButtonElement>('[data-slack-thread-card-more]')?.click()
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    frame.querySelector<HTMLButtonElement>('[data-slack-reference-badge]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 200))
   }
 })
 
@@ -81,8 +86,10 @@ export const rowMenu = defineFixture({
   ...cards,
   interact: async (frame) => {
     await new Promise((resolve) => setTimeout(resolve, 100))
-    frame
-      .querySelector('[data-slack-thread-card-row]')
+    frame.querySelector<HTMLButtonElement>('[data-slack-reference-badge]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    document
+      .querySelector('[data-slack-thread-row]')
       ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
     await new Promise((resolve) => setTimeout(resolve, 200))
   }

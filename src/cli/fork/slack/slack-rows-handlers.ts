@@ -8,7 +8,7 @@ import {
   updateSlackCardSettings
 } from '../../../shared/fork/slack/slack-card-settings-store'
 
-/** The card-rows switch lives beside the team IDs; a running app picks up writes at once. */
+/** The card's latest-thread switch lives beside the team IDs; a running app picks up writes at once. */
 
 function print(context: HandlerContext, settings: SlackCardSettings): void {
   if (context.json) {
