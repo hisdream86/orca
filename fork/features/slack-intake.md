@@ -50,8 +50,9 @@ Rules for all three:
 - **Failures:** a failed hand-off stops the tick, so nothing passes it. It is retried next tick and
   recorded as skipped after 5 failed attempts, so one message cannot wedge the queue. A thread or
   DM moves its read-through point only once nothing read from it still waits.
-- **Skipped silently:** the owner's own messages, bot messages and excluded users (default
-  `U01U66ZPHFG`, GitHub notifications), plus membership and channel-setting notices.
+- **Skipped silently:** the owner's own messages, bot messages and excluded users (none by
+  default; set them with `--exclude`, e.g. a notification app's user id), plus membership and
+  channel-setting notices.
 - **Rate limits:** at most about 40 calls per tick (search is Tier 2, the rest Tier 3).
   A 429 ends the tick and waits out `Retry-After`. Any other error reading one thread, DM or kind
   (auth, `missing_scope`, network), except an unreadable channel, skips it for this tick and shows
@@ -77,14 +78,15 @@ Without a schedule the runtime polls every `pollIntervalSeconds` (default 60 s).
   Start is inclusive, end exclusive; a window ends on the day it starts (split overnight ones).
   The first matching window wins; at most 8.
 - **Default interval:** any other time, weekends included, and **all day on a public holiday**.
-- **Timezone:** an IANA name (default `Asia/Seoul`), read through `Intl`, so the host clock's own
-  zone (UTC on the pod) and DST do not matter.
+- **Timezone:** an IANA name, read through `Intl`. A new schedule starts from the polling host's
+  own zone (UTC when the runtime cannot name it); once set, the host clock's zone and DST do not
+  matter.
 - **When to wake:** after each poll the next wait is the interval at that moment. When the interval
   changes sooner (08:00 during a 10-minute wait), the poller wakes at that minute and decides
   again, so the first 08:00 poll is on time. The interval is re-read every wake, so a schedule
   change applies from the last poll. `orca slack-intake poll` polls at once, whatever the interval;
   only a Slack rate-limit backoff (`backoffUntil` in the state) holds it.
-- **Holidays (`holidays: kr`, the default; `none` turns it off):** Korean public holidays come from
+- **Holidays (`holidays: none`, the default; `kr` turns them on):** Korean public holidays come from
   Google's public Korean holiday calendar
   (`https://calendar.google.com/calendar/ical/ko.south_korea%23holiday%40group.v.calendar.google.com/public/basic.ics`),
   fetched by the polling runtime with a plain anonymous GET (no cookies, token or user data).
@@ -104,16 +106,18 @@ Without a schedule the runtime polls every `pollIntervalSeconds` (default 60 s).
     not loaded …; holidays follow the weekday rules until they load").
 
 ```sh
-orca slack-intake set --schedule 'Mon-Fri 08:00-20:00 60s' --schedule-default 10m --timezone Asia/Seoul
+orca slack-intake set --schedule 'Mon-Fri 08:00-20:00 60s' --schedule-default 10m --timezone America/New_York
 orca slack-intake set --schedule 'Mon-Fri 08:00-12:00 60s; Mon-Fri 13:00-20:00 2m'   # replaces the windows
 orca slack-intake set --schedule-default 15m      # changes only the default interval
+orca slack-intake set --timezone Asia/Seoul --holidays kr   # Korean public holidays poll at the default
 orca slack-intake set --holidays none             # holidays follow the weekday rules
 orca slack-intake set --schedule off              # back to --interval
 ```
 
 Days are `Mon-Fri`, `1-5` (1 = Monday), `Sat,Sun`, `Fri-Mon`, `weekdays`, `weekends` or `daily`;
 intervals `60s`, `10m`, `1h` (30 s to 1 h). Each flag changes only its part; a first schedule
-starts from Asia/Seoul, the fixed interval as its default and no windows. `status` shows:
+starts from the host's timezone, the fixed interval as its default, no windows and no holidays.
+With `--timezone Asia/Seoul --holidays kr`, `status` shows:
 
 ```text
 Interval 60s now (Mon-Fri 08:00-20:00 Asia/Seoul) until 20:00

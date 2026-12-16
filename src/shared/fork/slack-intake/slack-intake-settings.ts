@@ -2,7 +2,8 @@ import { jsonRecord } from './slack-intake-json'
 import {
   boundedPollSeconds,
   normalizeSlackIntakeSchedule,
-  SLACK_INTAKE_DEFAULT_TIMEZONE,
+  SLACK_INTAKE_DEFAULT_HOLIDAYS,
+  slackIntakeDefaultTimezone,
   type SlackIntakeSchedule
 } from './slack-intake-schedule'
 
@@ -31,7 +32,7 @@ export type SlackIntakeSettings = {
   pollIntervalSeconds: number
   /** Time-of-day intervals; null polls every pollIntervalSeconds. */
   schedule: SlackIntakeSchedule | null
-  /** Mentions by these Slack users are never handled (default: the GitHub app's notifications). */
+  /** Messages from these Slack users are never handed off, e.g. a notification bot (default: none). */
   excludeUserIds: string[]
   maxAgeHours: number
   /** The Orca bot on this runtime each new message is handed to (`bot:<name>`). */
@@ -40,7 +41,6 @@ export type SlackIntakeSettings = {
   kinds: SlackIntakeKind[]
 }
 
-export const SLACK_INTAKE_DEFAULT_EXCLUDED_USER = 'U01U66ZPHFG'
 export const SLACK_INTAKE_MAX_AGE_HOURS_LIMIT = 24 * 7
 export const SLACK_INTAKE_DEFAULT_BOT = 'Taskcatcher'
 
@@ -50,7 +50,7 @@ export const DEFAULT_SLACK_INTAKE_SETTINGS: SlackIntakeSettings = {
   teamUrl: null,
   pollIntervalSeconds: 60,
   schedule: null,
-  excludeUserIds: [SLACK_INTAKE_DEFAULT_EXCLUDED_USER],
+  excludeUserIds: [],
   maxAgeHours: 24,
   handoffBot: SLACK_INTAKE_DEFAULT_BOT,
   kinds: [...SLACK_INTAKE_KINDS]
@@ -123,7 +123,8 @@ export function normalizeSlackIntakeSettings(value: unknown): SlackIntakeSetting
 
 /** Fields a caller may change; ownerUserId and teamUrl come only from auth.test. `schedule`
  *  null clears it; an object changes only the fields it names, starting from the current
- *  schedule or, when there is none, Asia/Seoul with the fixed interval and no windows. */
+ *  schedule or, when there is none, this host's timezone, the fixed interval, no windows and no
+ *  holidays. */
 export type SlackIntakeSettingsPatch = Partial<
   Omit<SlackIntakeSettings, 'ownerUserId' | 'teamUrl' | 'schedule'>
 > & { schedule?: Partial<SlackIntakeSchedule> | null }
@@ -142,10 +143,10 @@ export function applySlackIntakeSettingsPatch(
     next.schedule = null
   } else if (schedule !== undefined) {
     const base: SlackIntakeSchedule = current.schedule ?? {
-      timezone: SLACK_INTAKE_DEFAULT_TIMEZONE,
+      timezone: slackIntakeDefaultTimezone(),
       defaultIntervalSeconds: current.pollIntervalSeconds,
       windows: [],
-      holidays: 'kr'
+      holidays: SLACK_INTAKE_DEFAULT_HOLIDAYS
     }
     next.schedule = { ...base, ...definedFields(schedule) }
   }

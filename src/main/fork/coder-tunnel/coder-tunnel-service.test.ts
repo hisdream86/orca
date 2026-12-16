@@ -55,16 +55,11 @@ function start() {
 describe('CoderTunnelService', () => {
   it('starts a tunnel for a set environment, stops it when the setting is removed', async () => {
     const { service, children } = start()
-    await service.set('env-1', { workspace: 'kevin-orca', localPort: 16768 })
+    await service.set('env-1', { workspace: 'my-pod', localPort: 16768 })
     await vi.waitFor(() => expect(children).toHaveLength(1))
-    expect(children[0].args.slice(0, 4)).toEqual([
-      'port-forward',
-      'kevin-orca',
-      '--tcp',
-      '16768:6768'
-    ])
+    expect(children[0].args.slice(0, 4)).toEqual(['port-forward', 'my-pod', '--tcp', '16768:6768'])
     expect((await readCoderTunnelSettings(userDataPath)).environments['env-1']).toEqual({
-      workspace: 'kevin-orca',
+      workspace: 'my-pod',
       remotePort: 6768,
       localPort: 16768
     })
@@ -94,7 +89,7 @@ describe('CoderTunnelService', () => {
 
   it('answers a probe with the tunnel state: through when up, its reason when blocked', async () => {
     const { service, children, listening } = start()
-    await service.set('env-1', { workspace: 'kevin-orca', localPort: 16768 })
+    await service.set('env-1', { workspace: 'my-pod', localPort: 16768 })
     await vi.waitFor(() => expect(children).toHaveLength(1))
     expect(await service.ensureForProbe('other', new AbortController().signal)).toBeNull()
 
@@ -113,19 +108,14 @@ describe('CoderTunnelService', () => {
   it('forwards pod claude sign-in ports while the tunnel is up, and stops with it', async () => {
     const { service, children, listening } = start()
     listening.add(16768)
-    await service.set('env-1', { workspace: 'kevin-orca', localPort: 16768 })
+    await service.set('env-1', { workspace: 'my-pod', localPort: 16768 })
     await vi.waitFor(() => expect(children.map((child) => child.args[0])).toEqual(['ssh']))
 
     children[0].line(
       'orcastra-signin-ports: 127.0.0.1:52125 0.0.0.0:* users:(("claude",pid=7,fd=21))|'
     )
     await vi.waitFor(() => expect(children).toHaveLength(2))
-    expect(children[1].args.slice(0, 4)).toEqual([
-      'port-forward',
-      'kevin-orca',
-      '--tcp',
-      '52125:52125'
-    ])
+    expect(children[1].args.slice(0, 4)).toEqual(['port-forward', 'my-pod', '--tcp', '52125:52125'])
     expect(service.status().tunnels['env-1'].signInForward?.ports).toEqual([
       { port: 52125, phase: 'forwarding' }
     ])

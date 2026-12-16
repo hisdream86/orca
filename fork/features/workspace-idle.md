@@ -53,7 +53,7 @@ These never count:
 Input is recorded where it arrives, on the runtime that owns the workspace. Then the Mac, the
 iPhone and the server all read one value:
 
-- **Server workspaces:** the server's runtime (`orca serve` on the pod) records them, whether
+- **Server workspaces:** the server's runtime (`orca serve` on the server) records them, whether
   the input came from the Mac or the iPhone.
 - **Local workspaces:** the desktop app's own runtime records them, including direct-SSH
   workspaces, whose terminals it runs.
