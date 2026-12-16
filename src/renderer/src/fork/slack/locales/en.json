@@ -1,7 +1,5 @@
 {
   "provider": "Slack",
-  "linkedThread": "Linked Slack thread {{label}}",
-  "stackSummary": "{{count}} linked Slack threads: {{references}}",
   "addThreadMenu": "Add Slack Thread…",
   "addThread": "Add Slack thread",
   "threadUrl": "Slack thread link",
@@ -21,7 +19,7 @@
   "moreActions": "More Slack actions",
   "settingsTitle": "Slack workspaces",
   "settingsDescription": "Open linked Slack threads in the Slack app. Map each workspace host to its team ID (starts with T).",
-  "settingsKeywords": "slack, team id, thread, deep link, workspace card, sidebar, rows",
+  "settingsKeywords": "slack, team id, thread, deep link, workspace card, sidebar, latest, badge",
   "invalidHost": "Enter a host like acme.slack.com.",
   "invalidTeam": "Enter a team ID like T0123ABCD.",
   "removeHost": "Remove {{host}}",
@@ -31,10 +29,9 @@
   "teamPlaceholder": "T0123ABCD",
   "add": "Add",
   "cardRowsLabel": "Linked Slack threads",
-  "moreThreads": "+{{count}} more",
-  "fewerThreads": "Show fewer",
   "linkCopied": "Slack link copied",
   "linkCopyFailed": "Failed to copy link",
-  "cardRowsTitle": "Show Slack threads on workspace cards",
-  "cardRowsDescription": "List linked Slack threads under each workspace card, after its agent rows. Off shows only the Slack badge."
+  "cardRowsTitle": "Show the latest Slack thread on workspace cards",
+  "cardRowsDescription": "Beside the card's Slack badge, show the label of the most recently posted linked thread. Off shows only the badge and its count.",
+  "showThreads": "Linked Slack threads ({{count}}), latest: {{label}}"
 }

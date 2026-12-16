@@ -1,3 +1,5 @@
+// fork(slack): the card's Slack badge, which opens its thread list.
+import { SlackReferenceBadge } from '@/fork/slack/SlackReferenceBadge'
 import React from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
@@ -72,6 +74,10 @@ export function renderWorktreeCardIndicators(
   return (
     <div className="flex shrink-0 items-center gap-1">
       {hasPorts && <WorktreeCardPortsTrigger ports={card.workspacePorts} />}
+      {/* fork(slack) */}
+      {hasDetails && (
+        <SlackReferenceBadge workspace={worktree} items={referenceItems ?? undefined} />
+      )}
       {hasDetails && (
         <WorktreeCardMetaBadges
           linkedItemCount={detailItemCount}
