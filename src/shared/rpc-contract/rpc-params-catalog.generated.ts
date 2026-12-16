@@ -1905,6 +1905,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'forkSlackIntake.clearToken': null,
   'forkSlackIntake.pollNow': null,
   'forkSlackIntake.status': null,
+  'forkWorkspaceIdle.list': null,
   'git.abortMerge': GitAbortOperation,
   'git.abortRebase': GitAbortOperation,
   'git.atRiskLocalFiles': WorktreeSelectorOfGitCoreParams,

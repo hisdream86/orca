@@ -16,6 +16,8 @@ import { isAgentSessionProviderSwitchReleased } from '../../../../../../shared/a
 import { readsQueuedImageCards } from '../attachments/structured-agent-session-queued-image-capability'
 import { recordMobileChatSend } from '../../../../../telemetry/mobile-client-telemetry'
 import { typedByOf } from '../../../callers/rpc-caller-typed-by'
+// fork(workspace-idle): stamp the owner's chat messages.
+import { noteForkChatSend } from '../../../../../fork/workspace-idle/workspace-idle-input-seams'
 
 /** Older clients wait past acceptance until handoff/rejection because they cannot show later failure.
  * Command-queued replies avoid request timeout; clients predating pending replies still wait for provider response. */
@@ -42,6 +44,7 @@ export async function sendStructuredAgentSessionForClient(
     queuedImageCards: readsQueuedImageCards(context)
   })
   recordMobileChatSend(context.clientKind, host.sessionAgent(params.envelope.sessionId), result)
+  noteForkChatSend(context, host, params.envelope.sessionId, result) // fork(workspace-idle)
   const capabilities = context.clientCapabilities ?? []
   if (
     !result.ok ||

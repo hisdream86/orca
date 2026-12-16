@@ -1,3 +1,5 @@
+// fork(workspace-idle): sidebar idle-color search entry.
+import { getWorkspaceIdleSearchEntry } from '@/fork/workspace-idle/workspace-idle-search'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { getTerminalAppearanceSearchEntries } from '../terminal/terminal-search'
 import { getSidebarEntries, getWorkspaceCardLayoutEntry } from './appearance-sidebar-search'
@@ -301,6 +303,7 @@ export function getAppearancePaneSearchEntries(
     ...(options.showWorkspaceCardLayout ? [getWorkspaceCardLayoutEntry()] : []),
     ...getAppIconEntries(),
     ...getSystemTrayEntries(options),
-    ...getMenuBarIconEntries(options)
+    ...getMenuBarIconEntries(options),
+    getWorkspaceIdleSearchEntry() // fork(workspace-idle)
   ]
 }

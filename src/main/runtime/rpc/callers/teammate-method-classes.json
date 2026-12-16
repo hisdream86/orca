@@ -933,6 +933,7 @@
     "forkSlackIntake.pollNow",
     "forkSlackIntake.setToken",
     "forkSlackIntake.status",
+    "forkWorkspaceIdle.list",
     "github.project.clearItemField",
     "github.project.listAccessible",
     "github.project.listViews",
