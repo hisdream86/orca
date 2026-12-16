@@ -57,6 +57,9 @@ import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
 import { cardElement } from './card-template-compiler'
+// fork(sidebar-unread): blue dot before an unread workspace's title.
+import { sidebarUnreadTitleClassName } from '@/fork/sidebar-unread/sidebar-unread-title'
+import { withSidebarUnreadProjectName } from '@/fork/sidebar-unread/SidebarUnreadProjectName'
 
 type Card = WorktreeCardController
 const part = cardElement<Card>
@@ -75,13 +78,18 @@ function CardTitle({
   const isWindowMarker = Boolean(card.windowMarkerOwnerKey || card.windowMarkerLabel)
   // Bold and the unread dot are one signal: any unread the card speaks for, its own or a hidden one.
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
-  return (
+  // fork(sidebar-unread): project name after the title in the Unread group.
+  return withSidebarUnreadProjectName(
+    card,
     <WorktreeTitleInlineRename
       displayName={card.visibleCardTitle}
       disabled={card.isDeleting || affiliateListMode}
       showUnreadEmphasis={!isWindowMarker && (card.showUnreadEmphasis || rolledUpUnread)}
       dimReadTitle={!isWindowMarker && props.dimWhenRead === true && !card.isActiveSurface}
-      className="text-[13px] leading-5"
+      className={cn(
+        'text-[13px] leading-5',
+        sidebarUnreadTitleClassName(!isWindowMarker && card.worktree.isUnread) // fork(sidebar-unread)
+      )}
       editingClassName="flex-1"
       titleWrapper={props.tooltip === false ? withoutTitleTooltip : undefined}
       onEditingChange={affiliateListMode ? undefined : card.setTitleRenaming}

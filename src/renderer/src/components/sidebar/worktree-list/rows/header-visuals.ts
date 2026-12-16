@@ -8,6 +8,8 @@ import {
   OTHER_WINDOWS_GROUP_KEY,
   PINNED_GROUP_KEY
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
+// fork(sidebar-unread): the Unread group folds like Pinned.
+import { isForkUnreadGroupKey } from '../../../../../../shared/fork/sidebar-unread/sidebar-unread-group'
 import type { WorkspaceStatusDefinition } from '../../../../../../shared/worktree/types'
 import {
   ConductorDoneIcon,
@@ -132,6 +134,7 @@ export function canCollapseSectionHeader(
       Boolean(row.projectGroup) ||
       hasWorkspaceStatus ||
       row.key === PINNED_GROUP_KEY ||
-      row.key === OTHER_WINDOWS_GROUP_KEY)
+      row.key === OTHER_WINDOWS_GROUP_KEY ||
+      isForkUnreadGroupKey(row.key)) // fork(sidebar-unread)
   )
 }

@@ -19,6 +19,7 @@ Read this whole file before changing code. Per-feature notes live in [`fork/feat
 | Orcastra app identity   | `fork(branding)`       | [fork/features/branding.md](fork/features/branding.md)             |
 | Coder tunnel            | `fork(coder-tunnel)`   | [fork/features/coder-tunnel.md](fork/features/coder-tunnel.md)     |
 | Idle workspace colors   | `fork(workspace-idle)` | [fork/features/workspace-idle.md](fork/features/workspace-idle.md) |
+| Unread in the sidebar   | `fork(sidebar-unread)` | [fork/features/sidebar-unread.md](fork/features/sidebar-unread.md) |
 | Fork docs and tooling   | `fork(core)`           | This file; the seams are listed below                              |
 
 ## Rules

@@ -56,8 +56,16 @@ import {
   withoutPoppedOutRepos
 } from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
+// fork(sidebar-unread): same Unread group as the mounted list, so shortcut order matches it.
+import { withSidebarUnreadGroup } from '@/fork/sidebar-unread/sidebar-unread-order'
 
 export function computeRenderedSidebarRows(
+  ...args: Parameters<typeof computeUpstreamRenderedSidebarRows>
+): HostSectionRow[] {
+  return withSidebarUnreadGroup(computeUpstreamRenderedSidebarRows, ...args) // fork(sidebar-unread)
+}
+
+function computeUpstreamRenderedSidebarRows(
   state: AppState,
   statuses: RuntimeStatuses,
   visibleWorktrees: readonly Worktree[],

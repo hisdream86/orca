@@ -50,6 +50,8 @@ import { SectionHeaderCollapseAffordance } from './SectionHeaderCollapseAffordan
 import { getWorktreeOptionId } from './option-dom'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 import type { Translate } from '@/i18n/use-translate'
+// fork(sidebar-unread): the Unread group's dot, blue title and count.
+import { getSidebarUnreadHeaderParts } from '@/fork/sidebar-unread/SidebarUnreadHeaderParts'
 
 export function renderWorktreeSectionHeaderRow(
   args: {
@@ -147,6 +149,7 @@ export function renderWorktreeSectionHeaderRow(
     headerWorkspaceStatus,
     row.label ?? headerVisual.label ?? ''
   )
+  const forkUnread = getSidebarUnreadHeaderParts(row, label) // fork(sidebar-unread)
   const hostContext =
     ctx.groupBy === 'repo' ? ctx.projectHeaderHostContexts?.get(row.key) : undefined
   const repoHeaderColor = resolveProjectGroupHeaderColor({
@@ -323,7 +326,9 @@ export function renderWorktreeSectionHeaderRow(
                   'cursor-grab active:cursor-grabbing'
               )}
             >
-              {isPinnedHeader ? null : (
+              {forkUnread ? (
+                forkUnread.glyph /* fork(sidebar-unread) */
+              ) : isPinnedHeader ? null : (
                 <div
                   className={cn(
                     'flex size-4 shrink-0 items-center justify-center rounded-[4px]',
@@ -348,7 +353,7 @@ export function renderWorktreeSectionHeaderRow(
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
-                    {label}
+                    {forkUnread?.title ?? label /* fork(sidebar-unread) */}
                   </div>
                   {isPinnedHeader ? collapseAffordance : null}
                   {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
