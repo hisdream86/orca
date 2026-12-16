@@ -9,6 +9,7 @@ import {
 } from './slack-intake-format'
 import type { SlackHandOffResult } from './slack-intake-poller'
 import type { SlackIntakeKind } from './slack-intake-settings'
+import { slackIntakeArchivePointer } from './slack-intake-archive'
 
 /** What the hand-off needs from the Orca runtime: `orchestration send --to bot:<name> --type handoff`, in process. */
 export type SlackIntakeBotPort = {
@@ -81,10 +82,12 @@ function contextSections(message: SlackIntakeMessage, context: SlackHandOffConte
   ]
 }
 
-/** Subject (the new chat's title) and body: the message's facts and its thread or DM history, no judgment. */
+/** Subject (the new chat's title) and body: the message's facts and its thread or DM history, no judgment.
+ *  `archivePath`: where the thread's earlier, deleted chat was archived. */
 export function slackIntakeHandoffMail(
   message: SlackIntakeMessage,
-  context: SlackHandOffContext
+  context: SlackHandOffContext,
+  archivePath: string | null = null
 ): { subject: string; body: string } {
   const { thread } = context
   const author = message.userName
@@ -103,6 +106,7 @@ export function slackIntakeHandoffMail(
       `author: ${author}`
     ].join('\n'),
     `Message:\n${slackPlainText(message.text, true).trim() || '(no text)'}`,
+    ...(archivePath ? [slackIntakeArchivePointer(archivePath)] : []),
     ...contextSections(message, context)
   ].join('\n\n')
   return { subject: subject.slice(0, 120), body }
@@ -114,9 +118,14 @@ export async function handOffSlackMessage(input: {
   context: SlackHandOffContext
   bot: string
   chatId: string | null
+  archivePath?: string | null
   port: SlackIntakeBotPort
 }): Promise<SlackHandOffResult> {
-  const { subject, body } = slackIntakeHandoffMail(input.message, input.context)
+  const { subject, body } = slackIntakeHandoffMail(
+    input.message,
+    input.context,
+    input.archivePath ?? null
+  )
   const send = (chatId: string | null) => input.port.send({ bot: input.bot, chatId, subject, body })
   let note = ''
   let sent: { chatId: string | null }

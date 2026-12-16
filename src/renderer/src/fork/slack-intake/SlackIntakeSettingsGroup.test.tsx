@@ -24,7 +24,7 @@ const status: SlackIntakeStatus = {
   settings: { ...DEFAULT_SLACK_INTAKE_SETTINGS, enabled: false },
   token: { saved: false, sealing: 'host-key', sealingNote: null },
   poller: 'running',
-  state: { ...EMPTY_SLACK_INTAKE_STATE, recent: [] }
+  state: { ...EMPTY_SLACK_INTAKE_STATE, archive: undefined, recent: [] }
 }
 
 function renderGroup(scope: SettingsHostScope | null) {

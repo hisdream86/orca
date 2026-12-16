@@ -74,8 +74,13 @@ export type SlackIntakeTickDeps = {
   /** Every kind the settings turn on; read errors other than a rate limit come back as problems. */
   detect: (input: SlackIntakeDetectInput) => Promise<SlackIntakeDetection>
   /** Resolves with what was done; rejects when the hand-off failed and must be retried.
-   *  `chatId` is the bot chat this Slack thread went to before, if any. */
-  handOff: (message: SlackIntakeMessage, chatId: string | null) => Promise<SlackHandOffResult>
+   *  `chatId` is the bot chat this Slack thread went to before, if any; `archivePath` the archive of
+   *  its earlier, deleted chat when it starts a new one. */
+  handOff: (
+    message: SlackIntakeMessage,
+    chatId: string | null,
+    archivePath: string | null
+  ) => Promise<SlackHandOffResult>
   /** Persist after each hand-off so a crash mid-tick never repeats one. */
   save?: (state: SlackIntakeState) => Promise<void>
   /** Errors (such as a rate limit) that end the tick without counting as a failed attempt. */
@@ -212,7 +217,9 @@ export async function runSlackIntakeTick(
     handedOff += 1
     const group = slackThreadGroupKey(message)
     try {
-      const result = await deps.handOff(message, slackIntakeChatFor(state, message, nowMs))
+      const chatId = slackIntakeChatFor(state, message, nowMs)
+      const archived = chatId === null ? (state.archive.byThread[group]?.path ?? null) : null
+      const result = await deps.handOff(message, chatId, archived)
       record(message, { ...result, action: 'handed-off' })
       advance(message)
       if (result.chatId) {
