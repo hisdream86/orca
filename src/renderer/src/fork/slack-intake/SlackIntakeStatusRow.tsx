@@ -2,7 +2,10 @@ import { Button } from '@/components/ui/button'
 import { SettingsRow } from '@/components/settings/form-controls/SettingsFormControls'
 import { getIntlLocale } from '@/i18n/i18n'
 import { openSlackThreadLink } from '@/fork/slack/slack-thread-link-open'
-import type { SlackIntakeStatus } from '../../../../shared/fork/slack-intake/slack-intake-status'
+import {
+  slackIntakeUnreadableChannels,
+  type SlackIntakeStatus
+} from '../../../../shared/fork/slack-intake/slack-intake-status'
 import { useSlackIntakeText } from './slack-intake-text'
 
 function time(ms: number | null, never: string): string {
@@ -22,6 +25,7 @@ export function SlackIntakeStatusRow({
   onPollNow: () => void
 }): React.JSX.Element {
   const text = useSlackIntakeText()
+  const unreadable = slackIntakeUnreadableChannels(status)
   return (
     <SettingsRow
       label={text('status')}
@@ -46,6 +50,13 @@ export function SlackIntakeStatusRow({
           {status.state.lastError ? (
             <p className="text-xs text-destructive">
               {text('lastError', { error: status.state.lastError })}
+            </p>
+          ) : null}
+          {unreadable.length > 0 ? (
+            <p className="text-xs text-muted-foreground" title={unreadable.join(', ')}>
+              {text(unreadable.length === 1 ? 'unreadableOne' : 'unreadableMany', {
+                count: unreadable.length
+              })}
             </p>
           ) : null}
           {status.state.recent.length === 0 ? (

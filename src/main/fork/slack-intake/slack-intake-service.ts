@@ -5,7 +5,10 @@ import {
   type SlackIntakeBotPort
 } from '../../../shared/fork/slack-intake/slack-intake-handoff'
 import type { SlackMessage } from '../../../shared/fork/slack-intake/slack-intake-format'
-import { isSlackDirectConversation } from '../../../shared/fork/slack-intake/slack-intake-message'
+import {
+  isSlackDirectConversation,
+  isSlackUnreadableChannelError
+} from '../../../shared/fork/slack-intake/slack-intake-message'
 import { SlackIntakeDetector } from '../../../shared/fork/slack-intake/slack-intake-detect'
 import {
   readSlackIntakeSettings,
@@ -19,7 +22,7 @@ import type { SlackIntakePollerStatus } from '../../../shared/fork/slack-intake/
 import type { SlackIntakeState } from '../../../shared/fork/slack-intake/slack-intake-state'
 import { errorCode } from '../../../shared/fork/slack-intake/slack-intake-json'
 import { readSlackIntakeToken } from './slack-intake-token-store'
-import { SlackRateLimitedError, SlackWebApi, type SlackFetch } from './slack-web-api'
+import { SlackApiError, SlackRateLimitedError, SlackWebApi, type SlackFetch } from './slack-web-api'
 
 /** While disabled or locked out, how often to look again at settings and the lock. */
 const IDLE_RECHECK_MS = 60_000
@@ -172,7 +175,14 @@ export class SlackIntakeService {
       const api = new SlackWebApi(token, this.deps.fetch)
       const isTransient = (error: unknown) => error instanceof SlackRateLimitedError
       if (this.detector?.token !== token) {
-        this.detector = { token, detector: new SlackIntakeDetector(api, isTransient) }
+        this.detector = {
+          token,
+          detector: new SlackIntakeDetector(api, {
+            isTransient,
+            isUnreadable: (error) =>
+              error instanceof SlackApiError && isSlackUnreadableChannelError(error.code)
+          })
+        }
       }
       const { detector } = this.detector
       const save = async (saved: SlackIntakeState): Promise<void> => {

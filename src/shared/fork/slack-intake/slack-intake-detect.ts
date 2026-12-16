@@ -1,5 +1,10 @@
 import type { SlackIntakeSettings } from './slack-intake-settings'
-import { compareSlackTs, slackTsFromMillis, slackTsSeconds } from './slack-intake-state'
+import {
+  compareSlackTs,
+  isSlackChannelUnreadable,
+  slackTsFromMillis,
+  slackTsSeconds
+} from './slack-intake-state'
 import {
   mergeSlackIntakeMessages,
   slackMessagePermalink,
@@ -15,7 +20,8 @@ import {
  * - mention: `search.messages` for `<@OWNER>` from an overlap before the watermark.
  * - thread-reply: `search.messages` for `from:<@OWNER>` over the last week names the threads the owner
  *   posted in (root or reply); a few of them are read with `conversations.replies` each tick, in
- *   rotation, from where each was last read through.
+ *   rotation, from where each was last read through. A channel the token cannot open is set aside
+ *   (`unreadable`) instead of failing every tick.
  * - dm: the owner's im/mpim conversations (`users.conversations`), a few read with
  *   `conversations.history` each tick, in rotation, recently active ones first.
  * Per-tick call counts are bounded below; a 429 ends the tick and the caller backs off.
@@ -63,6 +69,15 @@ export type SlackIntakeDetectInput = {
   floorTs: string
   /** Where each thread or DM source was last read through with nothing left pending. */
   sources: Readonly<Record<string, string>>
+  /** Channels found unreadable before -> when; their threads are not read until it expires. */
+  unreadable: Readonly<Record<string, number>>
+}
+
+export type SlackIntakeDetectorOptions = {
+  /** Errors (a rate limit) that end the whole tick instead of skipping one source. */
+  isTransient?: (error: unknown) => boolean
+  /** Errors meaning the token can never read that channel (channel_not_found and the like). */
+  isUnreadable?: (error: unknown) => boolean
 }
 
 /** Holds the rotation cursors and short-lived caches between ticks; one per poller. */
@@ -72,16 +87,26 @@ export class SlackIntakeDetector {
   private threadCursor = 0
   private dmCursor = 0
 
+  private readonly isTransient: (error: unknown) => boolean
+  private readonly isUnreadable: (error: unknown) => boolean
+
   constructor(
     private readonly api: SlackReadApi,
-    /** Errors (a rate limit) that end the whole tick instead of skipping one source. */
-    private readonly isTransient: (error: unknown) => boolean = () => false
-  ) {}
+    options: SlackIntakeDetectorOptions = {}
+  ) {
+    this.isTransient = options.isTransient ?? (() => false)
+    this.isUnreadable = options.isUnreadable ?? (() => false)
+  }
 
   async detect(input: SlackIntakeDetectInput): Promise<SlackIntakeDetection> {
     const owner = input.settings.ownerUserId
     const kinds = new Set(input.settings.kinds)
-    const detection: SlackIntakeDetection = { messages: [], checked: {}, problems: [] }
+    const detection: SlackIntakeDetection = {
+      messages: [],
+      checked: {},
+      problems: [],
+      unreadable: {}
+    }
     if (!owner) {
       return detection
     }
@@ -163,10 +188,7 @@ export class SlackIntakeDetector {
       entries.sort((left, right) => compareSlackTs(right[1], left[1])).map(([value]) => value)
     this.participation = {
       at: nowMs,
-      threads: newestFirst([...threads.values()].map((thread) => [thread, thread.ownerTs])).slice(
-        0,
-        SLACK_INTAKE_MAX_WATCHED_THREADS
-      ),
+      threads: newestFirst([...threads.values()].map((thread) => [thread, thread.ownerTs])),
       hotDms: newestFirst([...hotDms.entries()])
     }
   }
@@ -176,7 +198,13 @@ export class SlackIntakeDetector {
     detection: SlackIntakeDetection,
     guard: (label: string, run: () => Promise<void>) => Promise<void>
   ): Promise<void> {
-    const watched = this.participation?.threads ?? []
+    const unreadable = (channelId: string): boolean =>
+      detection.unreadable[channelId] !== undefined ||
+      isSlackChannelUnreadable(input.unreadable, channelId, input.nowMs)
+    // Unreadable channels give up their watch slots to threads that can be read.
+    const watched = (this.participation?.threads ?? [])
+      .filter((thread) => !unreadable(thread.channelId))
+      .slice(0, SLACK_INTAKE_MAX_WATCHED_THREADS)
     const [threads, next] = takeRotating(
       watched,
       this.threadCursor,
@@ -185,12 +213,24 @@ export class SlackIntakeDetector {
     this.threadCursor = next
     const readAt = slackTsFromMillis(input.nowMs)
     for (const thread of threads) {
+      if (unreadable(thread.channelId)) {
+        continue
+      }
       const source = `thread:${thread.channelId}/${thread.threadTs}`
       const cursor = input.sources[source]
       // A newly watched thread is read from the owner's own newest message in it.
       const oldest = maxTs(input.floorTs, cursor ? overlapBefore(cursor) : thread.ownerTs)
       await guard('thread replies', async () => {
-        const replies = await this.api.replies(thread.channelId, thread.threadTs, oldest)
+        let replies: Awaited<ReturnType<SlackReadApi['replies']>>
+        try {
+          replies = await this.api.replies(thread.channelId, thread.threadTs, oldest)
+        } catch (error) {
+          if (!this.isUnreadable(error)) {
+            throw error
+          }
+          detection.unreadable[thread.channelId] = input.nowMs
+          return
+        }
         for (const reply of replies) {
           if (reply.ts === thread.threadTs || compareSlackTs(reply.ts, oldest) < 0) {
             continue

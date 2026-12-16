@@ -8,7 +8,10 @@ import {
   isSlackIntakeKind,
   SLACK_INTAKE_KINDS
 } from '../../../shared/fork/slack-intake/slack-intake-settings'
-import type { SlackIntakeStatus } from '../../../shared/fork/slack-intake/slack-intake-status'
+import {
+  slackIntakeUnreadableChannels,
+  type SlackIntakeStatus
+} from '../../../shared/fork/slack-intake/slack-intake-status'
 
 /** `orca slack-intake …` talks to the runtime's fork RPC methods, so it works for a paired server too. */
 
@@ -36,6 +39,7 @@ function time(ms: number | null): string {
 
 export function formatStatus(status: SlackIntakeStatus): string {
   const { settings, token, state } = status
+  const unreadable = slackIntakeUnreadableChannels(status).length
   const lines = [
     `Slack intake: ${settings.enabled ? 'enabled' : 'disabled'} (poller ${status.poller})`,
     `Owner: ${settings.ownerUserId ?? 'unknown'}${settings.teamUrl ? ` (${settings.teamUrl})` : ''}`,
@@ -44,7 +48,12 @@ export function formatStatus(status: SlackIntakeStatus): string {
     `Interval ${settings.pollIntervalSeconds}s · max age ${settings.maxAgeHours}h`,
     `Excluded users: ${settings.excludeUserIds.join(', ') || 'none'}`,
     `Last poll: ${time(state.lastPollAt)} · last success: ${time(state.lastSuccessAt)}`,
-    ...(state.lastError ? [`Last error: ${state.lastError}`] : [])
+    ...(state.lastError ? [`Last error: ${state.lastError}`] : []),
+    ...(unreadable > 0
+      ? [
+          `${unreadable} unreadable channel${unreadable === 1 ? '' : 's'} skipped (retried after 7 days; ids in --json)`
+        ]
+      : [])
   ]
   if (state.recent.length > 0) {
     lines.push('Recent messages:')
