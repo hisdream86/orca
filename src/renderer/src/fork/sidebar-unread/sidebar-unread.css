@@ -1,0 +1,20 @@
+/* fork(sidebar-unread): the unread dot. --unread is upstream's blue for unseen results in both themes. */
+[data-fork-sidebar-unread-dot],
+[data-worktree-title-inline-rename=''].fork-sidebar-unread-title::before {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--unread);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--unread) 22%, transparent);
+}
+
+/* Inside the title so it truncates with it; the left margin keeps the ring clear of the clip edge. */
+[data-worktree-title-inline-rename=''].fork-sidebar-unread-title::before {
+  content: '';
+  margin: 0 7px 0 3px;
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
+}
