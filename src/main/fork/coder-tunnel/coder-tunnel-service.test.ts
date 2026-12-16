@@ -45,7 +45,8 @@ function start() {
       isListening: async (port) => listening.has(port),
       workspaceState: async () => 'running'
     },
-    broadcast: () => undefined
+    broadcast: () => undefined,
+    log: () => undefined
   })
   service.start()
   return { service, children, listening }
@@ -107,5 +108,29 @@ describe('CoderTunnelService', () => {
     service.retry('env-1')
     await vi.waitFor(() => expect(service.status().tunnels['env-1'].phase).toBe('reusing'))
     expect(await service.ensureForProbe('env-1', new AbortController().signal)).toBeNull()
+  })
+
+  it('forwards pod claude sign-in ports while the tunnel is up, and stops with it', async () => {
+    const { service, children, listening } = start()
+    listening.add(16768)
+    await service.set('env-1', { workspace: 'kevin-orca', localPort: 16768 })
+    await vi.waitFor(() => expect(children.map((child) => child.args[0])).toEqual(['ssh']))
+
+    children[0].line(
+      'orcastra-signin-ports: 127.0.0.1:52125 0.0.0.0:* users:(("claude",pid=7,fd=21))|'
+    )
+    await vi.waitFor(() => expect(children).toHaveLength(2))
+    expect(children[1].args.slice(0, 4)).toEqual([
+      'port-forward',
+      'kevin-orca',
+      '--tcp',
+      '52125:52125'
+    ])
+    expect(service.status().tunnels['env-1'].signInForward?.ports).toEqual([
+      { port: 52125, phase: 'forwarding' }
+    ])
+
+    await service.clear('env-1')
+    expect(children.every((child) => child.killed)).toBe(true)
   })
 })

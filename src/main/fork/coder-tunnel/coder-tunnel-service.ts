@@ -13,11 +13,14 @@ import {
 import {
   describeCoderTunnelPhase,
   isCoderTunnelUp,
+  wantsSignInForward,
+  type CoderTunnelPhase,
   type CoderTunnelState,
   type CoderTunnelStatus
 } from '../../../shared/fork/coder-tunnel/coder-tunnel-status'
 import type { CoderTunnelDeps } from '../../../shared/fork/coder-tunnel/coder-tunnel-policy'
 import { CoderTunnelSupervisor } from '../../../shared/fork/coder-tunnel/coder-tunnel-supervisor'
+import { SignInForwarder } from '../../../shared/fork/coder-tunnel/sign-in-forwarder'
 import type { CoderTunnelProbeGate } from './coder-tunnel-gate'
 
 /** How long a status probe waits for the tunnel before reporting its state instead. */
@@ -29,12 +32,16 @@ export type CoderTunnelServiceDeps = {
   /** Supervisor side effects; `onChange` is filled in by the service. */
   supervisorDeps: Omit<CoderTunnelDeps, 'onChange'>
   broadcast: (status: CoderTunnelStatus) => void
+  /** Sign-in forward events: port numbers and states only. */
+  log?: (message: string) => void
 }
 
 /** Owns one supervisor per environment with "Open through Coder" set; desktop app only. */
 export class CoderTunnelService implements CoderTunnelProbeGate {
   private readonly deps: CoderTunnelServiceDeps
   private readonly supervisors = new Map<string, CoderTunnelSupervisor>()
+  /** One pod sign-in callback forward (claude, tsh) per Coder workspace. */
+  private readonly signInForwards = new Map<string, SignInForwarder>()
   private settings: CoderTunnelSettings = { environments: {} }
   private ready: Promise<void> = Promise.resolve()
   private stopped = false
@@ -76,6 +83,10 @@ export class CoderTunnelService implements CoderTunnelProbeGate {
       supervisor.stop()
     }
     this.supervisors.clear()
+    for (const forwarder of this.signInForwards.values()) {
+      forwarder.stop()
+    }
+    this.signInForwards.clear()
     if (this.writeTimer) {
       clearTimeout(this.writeTimer)
       this.writeTimer = null
@@ -86,7 +97,11 @@ export class CoderTunnelService implements CoderTunnelProbeGate {
   status(): CoderTunnelStatus {
     const tunnels: Record<string, CoderTunnelState> = {}
     for (const [id, supervisor] of this.supervisors) {
-      tunnels[id] = supervisor.snapshot()
+      const snapshot = supervisor.snapshot()
+      tunnels[id] = {
+        ...snapshot,
+        signInForward: this.signInForwards.get(snapshot.workspace)?.snapshot() ?? null
+      }
     }
     return { settings: this.settings, supervising: !this.stopped, tunnels }
   }
@@ -186,12 +201,61 @@ export class CoderTunnelService implements CoderTunnelProbeGate {
       }
       const supervisor = new CoderTunnelSupervisor(id, config, {
         ...this.deps.supervisorDeps,
-        onChange: () => this.changed()
+        onChange: () => this.supervisorChanged()
       })
       this.supervisors.set(id, supervisor)
       supervisor.start()
     }
+    this.supervisorChanged()
+  }
+
+  private supervisorChanged(): void {
+    if (!this.stopped) {
+      this.syncSignIn()
+    }
     this.changed()
+  }
+
+  private syncSignIn(): void {
+    const phases = new Map<string, CoderTunnelPhase[]>()
+    for (const supervisor of this.supervisors.values()) {
+      const { workspace, phase } = supervisor.snapshot()
+      phases.set(workspace, [...(phases.get(workspace) ?? []), phase])
+    }
+    const excluded = new Set(
+      Object.values(this.settings.environments).flatMap((config) => [
+        config.localPort,
+        config.remotePort
+      ])
+    )
+    for (const [workspace, forwarder] of this.signInForwards) {
+      if (wantsSignInForward(phases.get(workspace) ?? [], true)) {
+        forwarder.setExcluded(excluded)
+      } else {
+        forwarder.stop()
+        this.signInForwards.delete(workspace)
+      }
+    }
+    for (const [workspace, workspacePhases] of phases) {
+      if (this.signInForwards.has(workspace) || !wantsSignInForward(workspacePhases, false)) {
+        continue
+      }
+      const log =
+        this.deps.log ??
+        ((message: string) => console.info(`[coder-tunnel] sign-in forward: ${message}`))
+      const forwarder = new SignInForwarder(
+        workspace,
+        {
+          spawn: this.deps.supervisorDeps.spawn,
+          isListening: this.deps.supervisorDeps.isListening,
+          onChange: () => this.changed(),
+          log
+        },
+        excluded
+      )
+      this.signInForwards.set(workspace, forwarder)
+      forwarder.start()
+    }
   }
 
   private changed(): void {
