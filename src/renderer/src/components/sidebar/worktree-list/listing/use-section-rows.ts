@@ -48,6 +48,7 @@ import {
   toPendingCreationRefs
 } from './pending-worktree-creation-keys'
 import { selectEphemeralVmHostLifecycles } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
+import * as forkUnread from '@/fork/sidebar-unread/unread-rows' // fork(sidebar-unread)
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const EMPTY_WORKSPACE_STATUSES: SectionRowsArgs['workspaceStatuses'] = []
@@ -153,7 +154,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       planSidebarRows({
         groupBy: args.groupBy,
         sortBy: args.sortBy,
-        worktrees,
+        worktrees: forkUnread.withoutUnread(worktrees), // fork(sidebar-unread)
         repoMap,
         repos,
         repoOfWorktree,
@@ -293,13 +294,15 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     rowPlan.getProjectGroupHostIds,
     rows
   ])
+  // fork(sidebar-unread): the Unread group above every project and host section.
+  const unreadRows = forkUnread.useRows(sectionRows, args, repoOfWorktree, hostLabelById)
   const headerHostOptions: readonly ExecutionHostRegistryEntry[] = hostOptions
   return {
     occurrencePlan: rowPlan.occurrencePlan,
     hostOptions: headerHostOptions,
     effectiveCollapsedGroups,
     rows,
-    sectionRows,
+    sectionRows: unreadRows, // fork(sidebar-unread)
     allRepoIds,
     placeholderRepoIds,
     handleReorderHostSections,
