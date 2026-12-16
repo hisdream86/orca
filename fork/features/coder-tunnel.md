@@ -39,6 +39,43 @@ persistence. Nothing outlives the app.
 - **State next to the environment:** a "Coder: connected / reconnecting / workspace stopped /
   coder not logged in / ..." label beside the server's name in the Servers list (its tooltip has the last error), and the
   state, a hint, the last error and the next retry in the server's row under Open through Coder.
+- **Sign-in forward** (pod browser-callback sign-ins): two tools in the workspace sign in through a
+  loopback callback. They listen on `127.0.0.1:<port>` in the pod, print a link, and the browser
+  that opens it is sent back to that port:
+  - `claude` signing in to an HTTP MCP server (`/mcp`): a random port, redirect to
+    `http://localhost:<port>/callback`.
+  - `tsh login --auth=okta_saml_connector` (Teleport SSO; the pod's `tsh-login` pins
+    `--bind-addr=127.0.0.1:50088`): it prints `http://127.0.0.1:<port>/...` and Okta redirects back
+    to `127.0.0.1:<port>/callback`, so no paste step (`tsh-login-paste`) is needed.
+
+  While the tunnel runs, Orcastra forwards each such port to the same port here, so opening the
+  link on this computer just works.
+  - **One watch per workspace:** a single long-lived `coder ssh <ws> --disable-autostart -- sh -c
+    '...'` runs a small loop on the pod that reads `ss -ltnpH` every 2 s and prints a line only
+    when those listeners change (and every ~30 s as a heartbeat). No new ssh per poll. It is
+    restarted with backoff (2 s doubling to 60 s), and also when it is silent for 75 s. Its stdin
+    stays open; closing it (stop, quit, or the app dying) ends the pod loop at once.
+  - **Which ports:** listeners on a loopback address (127.0.0.0/8, ::1), port 1024 or above, whose
+    owning process is named exactly `claude` or `tsh` (`SIGN_IN_PROCESS_NAMES`, a deliberately
+    small allowlist; add a name there to cover another tool). On the owner's pod the Orcastra
+    server's claude sessions (`--output-format stream-json`) hold no listening port; only an
+    interactive claude signing in did, a few seconds per sign-in, and `tsh` listens only while
+    `tsh login` waits for its callback. So no further filtering is done. An allowed listener that
+    is not a callback would only be reachable from this computer's loopback, like the tunnel
+    itself.
+  - **Per port:** `coder port-forward <ws> --tcp P:P --disable-autostart`, killed when the pod port
+    closes. A port already listening here (another app, or a manual forwarder) is skipped and
+    logged, and re-checked on each report; coder losing the bind race counts the same. Other exits
+    retry every 5 s while the pod port stays open. The tunnels' own local and remote ports are never
+    forwarded.
+  - **When:** starts once the workspace's tunnel is up (connected or reusing), keeps running through
+    restarts, and stops with every port-forward when the tunnel is blocked (stopped workspace, not
+    logged in, no coder) or stopped, its setting is cleared, or the app quits.
+  - **Logs** (`[coder-tunnel] sign-in forward:` in the main log) carry port numbers and states only. coder's
+    output is never logged, and the sign-in link never passes through Orcastra.
+  - **Status:** the chip reads e.g. "Coder: connected" followed by "sign-in forward: 50088" while a port is
+    open; the server's row under Open through Coder and `orca coder-tunnel status` show the same.
+
 - **Headless serve never does this:** the supervisor starts only when
   `desktop-core-composition` runs outside serve mode; the probe gate answers "go ahead" when no
   supervisor runs.
@@ -70,18 +107,25 @@ or Settings -> Remote Orcastra Servers -> Open through Coder -> coder-pod -> Set
 the state reads "connected (existing tunnel)"; stop it and Orcastra starts its own within 15 s.
 No script or LaunchAgent is needed.
 
+MCP and Teleport sign-ins from the pod also need nothing more: the old
+`scripts/mcp-login-forward.sh` can be stopped once this build runs. While both run they race for
+each claude port; whichever binds first serves it and Orcastra marks the port "in use on this
+computer", so sign-ins still work.
+
 ## Layout
 
-| Layer    | Directory                             | Contents                                                                     |
-| -------- | ------------------------------------- | ---------------------------------------------------------------------------- |
-| shared   | `src/shared/fork/coder-tunnel/`       | Settings, status types, coder output parsing, supervisor and policy, tests   |
-| main     | `src/main/fork/coder-tunnel/`         | coder child process, service, probe gate, IPC, start; service test           |
-| preload  | `src/preload/fork/coder-tunnel/`      | The `coderTunnel` bridge on `window.orcaFork` (exposed by `fork/core`)       |
-| renderer | `src/renderer/src/fork/coder-tunnel/` | Server row chip, Open through Coder section, status store, `locales/en.json` |
-| cli      | `src/cli/fork/coder-tunnel/`          | Specs, flag help, handlers and handler group for `orca coder-tunnel`         |
+| Layer    | Directory                             | Contents                                                                                                  |
+| -------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| shared   | `src/shared/fork/coder-tunnel/`       | Settings, status types, coder output parsing, supervisor and policy, sign-in forward (`sign-in-*`), tests |
+| main     | `src/main/fork/coder-tunnel/`         | coder child process, service, probe gate, IPC, start; service test                                        |
+| preload  | `src/preload/fork/coder-tunnel/`      | The `coderTunnel` bridge on `window.orcaFork` (exposed by `fork/core`)                                    |
+| renderer | `src/renderer/src/fork/coder-tunnel/` | Server row chip, Open through Coder section, status store, `locales/en.json`                              |
+| cli      | `src/cli/fork/coder-tunnel/`          | Specs, flag help, handlers and handler group for `orca coder-tunnel`                                      |
 
 The supervisor (`coder-tunnel-supervisor.ts`) reaches coder, the port and the clock only through
 `CoderTunnelDeps` (`coder-tunnel-policy.ts`); `coder-tunnel-process.ts` is the real implementation.
+`SignInForwarder` (`sign-in-forwarder.ts`, one per workspace, owned by the service) uses the same
+`spawn` and `isListening`; the pod script and `ss` parsing are in `sign-in-forward-ports.ts`.
 
 ## Seams
 
@@ -115,7 +159,9 @@ pnpm test src/shared/fork/coder-tunnel src/main/fork/coder-tunnel
 
 The coder process is mocked: restart and backoff, reuse of an existing listener, stop on quit,
 not logged in, workspace stopped or starting, coder missing, stale tunnel restart, settings
-changes, and the probe gate's answers.
+changes, and the probe gate's answers. For the sign-in forward: which `ss` listeners count (claude and tsh only),
+forward and close, skip a port in use here (and the tunnel's ports), bind race and retry, a port
+closing mid-check, watch restart and silence, stop, and that coder output never reaches the log.
 
 ## Check in a built app
 
@@ -130,3 +176,8 @@ changes, and the probe gate's answers.
   brings it back within 30 s.
 - Stopping the workspace shows "workspace stopped" and never starts it.
 - `orcastra coder-tunnel status` reflects the same state; `orca serve` starts no coder.
+- In the pod, `claude` -> `/mcp` -> sign in (or `tsh-login`): within ~2 s `ps` shows
+  `coder port-forward kevin-orca --tcp <port>:<port> --disable-autostart`, the chip shows "sign-in
+  forward: <port>", and opening the printed link on this computer completes the sign-in. When the
+  tool closes the port, the forward stops. Quit: no `coder ssh` or port-forward is left here, and no
+  `orcastra-signin-ports` loop is left in the pod.
