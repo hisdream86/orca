@@ -45,19 +45,19 @@ const FORK_SLACK_SPECS: CommandSpec[] = [
   },
   {
     path: ['reference', 'slack-rows', 'get'],
-    summary: 'Show whether linked Slack threads appear as rows on workspace cards',
+    summary: 'Show whether workspace cards show the latest linked Slack thread',
     usage: 'orca reference slack-rows get [--json]',
     allowedFlags: [...GLOBAL_FLAGS]
   },
   {
     path: ['reference', 'slack-rows', 'set'],
-    summary: 'Show or hide linked Slack threads as rows on workspace cards',
+    summary: 'Show or hide the latest linked Slack thread beside the card badge',
     usage: 'orca reference slack-rows set <on|off> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'state'],
     positionalArgs: ['state'],
     notes: [
-      'On by default. Off leaves only the card’s Slack badge and its hover list.',
-      'Saved in this profile’s userData (fork-slack-settings.json); open windows update at once.'
+      "On by default. Off leaves only the card's Slack badge and its count; a click still lists every thread.",
+      "Saved in this profile's userData (fork-slack-settings.json); open windows update at once."
     ],
     examples: ['orca reference slack-rows set off']
   }
@@ -96,7 +96,7 @@ const FORK_SLACK_FLAG_HELP: Record<string, Record<string, string>> = {
     clear: '--clear                Remove the label and show channel · date again'
   },
   'reference slack-rows set': {
-    state: '--state <on|off>       Show linked Slack threads as workspace card rows'
+    state: '--state <on|off>       Show the latest Slack thread beside the card badge'
   }
 }
 

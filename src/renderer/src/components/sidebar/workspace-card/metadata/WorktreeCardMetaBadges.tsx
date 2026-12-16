@@ -1,5 +1,4 @@
-// fork(slack): fork-only Slack thread badge.
-import { SlackReferenceBadge } from '@/fork/slack/SlackReferenceBadge'
+// fork(slack): Slack threads are drawn by the card's indicators, not the issue stack.
 import { withoutSlackReferences } from '@/fork/slack/slack-workspace-actions'
 import React from 'react'
 import { CalendarClock, CircleDot, Link2, SquareTerminal, StickyNote } from 'lucide-react'
@@ -203,11 +202,6 @@ export const WorktreeCardMetaBadges = React.forwardRef<
           </MetaIconBadge>
         )
       )}
-      {/* fork(slack): Slack threads get their own stack. */}
-      <SlackReferenceBadge
-        items={referenceItems}
-        wrap={wrapTaskStack ? (badge) => wrapTaskStack(taskStackTrigger(badge)) : undefined}
-      />
       {jiraItems.length ? (
         wrapTaskStack ? (
           wrapTaskStack(
