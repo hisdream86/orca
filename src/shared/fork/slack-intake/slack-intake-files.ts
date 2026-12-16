@@ -1,5 +1,9 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import {
+  normalizeSlackIntakeHolidayCache,
+  type SlackIntakeHolidayCache
+} from './slack-intake-holidays'
 import { normalizeSlackIntakeSettings, type SlackIntakeSettings } from './slack-intake-settings'
 import { normalizeSlackIntakeState, type SlackIntakeState } from './slack-intake-state'
 
@@ -14,6 +18,10 @@ export function slackIntakeStatePath(userDataPath: string): string {
 
 export function slackIntakeTokenPath(userDataPath: string): string {
   return join(userDataPath, 'fork-slack-intake-token.json')
+}
+
+export function slackIntakeHolidaysPath(userDataPath: string): string {
+  return join(userDataPath, 'fork-slack-intake-holidays.json')
 }
 
 export function slackIntakeLockPath(userDataPath: string): string {
@@ -62,4 +70,17 @@ export async function writeSlackIntakeState(
   state: SlackIntakeState
 ): Promise<void> {
   await writeFileAtomic(slackIntakeStatePath(userDataPath), `${JSON.stringify(state)}\n`)
+}
+
+export async function readSlackIntakeHolidayCache(
+  userDataPath: string
+): Promise<SlackIntakeHolidayCache> {
+  return normalizeSlackIntakeHolidayCache(await readJson(slackIntakeHolidaysPath(userDataPath)))
+}
+
+export async function writeSlackIntakeHolidayCache(
+  userDataPath: string,
+  cache: SlackIntakeHolidayCache
+): Promise<void> {
+  await writeFileAtomic(slackIntakeHolidaysPath(userDataPath), `${JSON.stringify(cache)}\n`)
 }

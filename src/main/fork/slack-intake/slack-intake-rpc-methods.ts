@@ -12,7 +12,26 @@ const SettingsPatch = lazyZodSchema(() =>
       excludeUserIds: z.array(z.string()),
       maxAgeHours: z.number(),
       handoffBot: z.string().max(200),
-      kinds: z.array(z.string())
+      kinds: z.array(z.string()),
+      // null clears the schedule; the runtime normalizes the fields given.
+      schedule: z
+        .object({
+          timezone: z.string().max(100),
+          defaultIntervalSeconds: z.number(),
+          windows: z
+            .array(
+              z.object({
+                days: z.array(z.number()).max(7),
+                start: z.string().max(5),
+                end: z.string().max(5),
+                intervalSeconds: z.number()
+              })
+            )
+            .max(8),
+          holidays: z.enum(['kr', 'none'])
+        })
+        .partial()
+        .nullable()
     })
     .partial()
 )

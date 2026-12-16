@@ -66,7 +66,10 @@ export type SlackIntakeState = {
   lastPollAt: number | null
   lastSuccessAt: number | null
   lastError: string | null
+  /** When the next poll is planned (display only; the interval is re-read each wake). */
   nextPollAt: number | null
+  /** A Slack rate limit holds every poll, "poll now" included, until then. */
+  backoffUntil: number | null
   recent: SlackIntakeOutcome[]
 }
 
@@ -101,6 +104,7 @@ export const EMPTY_SLACK_INTAKE_STATE: SlackIntakeState = {
   lastSuccessAt: null,
   lastError: null,
   nextPollAt: null,
+  backoffUntil: null,
   recent: []
 }
 
@@ -229,6 +233,7 @@ export function normalizeSlackIntakeState(value: unknown): SlackIntakeState {
     lastSuccessAt: nullableNumber(raw.lastSuccessAt),
     lastError: typeof raw.lastError === 'string' ? raw.lastError : null,
     nextPollAt: nullableNumber(raw.nextPollAt),
+    backoffUntil: nullableNumber(raw.backoffUntil),
     recent: jsonArray(raw.recent).filter(isOutcome).slice(0, SLACK_INTAKE_RECENT_LIMIT)
   }
 }

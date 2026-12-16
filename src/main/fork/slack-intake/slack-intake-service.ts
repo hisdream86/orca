@@ -26,6 +26,8 @@ import {
 import type { SlackIntakePollerStatus } from '../../../shared/fork/slack-intake/slack-intake-status'
 import type { SlackIntakeState } from '../../../shared/fork/slack-intake/slack-intake-state'
 import { errorCode } from '../../../shared/fork/slack-intake/slack-intake-json'
+import { slackIntakeWake } from '../../../shared/fork/slack-intake/slack-intake-schedule'
+import { slackIntakePlanWithHolidays } from './slack-intake-holiday-calendar'
 import { readSlackIntakeToken } from './slack-intake-token-store'
 import { SlackApiError, SlackRateLimitedError, SlackWebApi, type SlackFetch } from './slack-web-api'
 
@@ -38,6 +40,8 @@ export type SlackIntakeServiceDeps = {
   /** Archives and deletes the chats intake made once they go quiet; absent, they stay. */
   archive?: { port: SlackIntakeChatArchivePort; root: string }
   fetch?: SlackFetch
+  /** Fetches the public holiday calendar; tests pass a fake. */
+  holidayFetch?: SlackFetch
   now?: () => number
 }
 
@@ -102,7 +106,7 @@ export class SlackIntakeService {
     this.schedule(0)
   }
 
-  /** Polls now, ignoring the interval (not a rate-limit backoff); resolves when the tick ends. */
+  /** Polls now, ignoring the interval and schedule (not a rate-limit backoff); resolves when the tick ends. */
   async pollNow(): Promise<void> {
     this.forceNext = true
     await this.ticking
@@ -138,7 +142,7 @@ export class SlackIntakeService {
 
   private async runTick(): Promise<void> {
     const { userDataPath } = this.deps
-    let next = IDLE_RECHECK_MS
+    let nextAt = this.now() + IDLE_RECHECK_MS
     let state: SlackIntakeState | null = null
     try {
       const settings = await readSlackIntakeSettings(userDataPath)
@@ -151,30 +155,33 @@ export class SlackIntakeService {
         return
       }
       state = await readSlackIntakeState(userDataPath)
-      const now = this.now()
       const force = this.forceNext
       this.forceNext = false
-      if (!force && state.lastPollAt !== null) {
-        const due = Math.max(
-          state.nextPollAt ?? 0,
-          state.lastPollAt + settings.pollIntervalSeconds * 1000
-        )
-        if (now < due) {
-          next = due - now
-          return
-        }
-      } else if (force && state.nextPollAt !== null && now < state.nextPollAt) {
-        // A rate-limit backoff holds even for "poll now".
-        next = state.nextPollAt - now
+      const plan = await slackIntakePlanWithHolidays({
+        settings,
+        userDataPath,
+        nowMs: this.now(),
+        fetch: this.deps.holidayFetch
+      })
+      const now = this.now()
+      const wake = slackIntakeWake({
+        plan,
+        lastPollAt: state.lastPollAt,
+        backoffUntil: state.backoffUntil,
+        nowMs: now,
+        force
+      })
+      nextAt = wake.nextAt
+      if (!wake.poll) {
         return
       }
-      next = settings.pollIntervalSeconds * 1000
       const token = await readSlackIntakeToken(userDataPath).catch(() => null)
       if (!token || !settings.ownerUserId) {
         state = {
           ...state,
           lastPollAt: now,
-          lastError: 'No Slack token saved. Set one with `orca slack-intake token set`.'
+          lastError: 'No Slack token saved. Set one with `orca slack-intake token set`.',
+          nextPollAt: nextAt
         }
         await writeSlackIntakeState(userDataPath, state)
         return
@@ -246,21 +253,23 @@ export class SlackIntakeService {
           save
         })
       }
-      await save({ ...done, nextPollAt: now + next })
+      await save({ ...done, nextPollAt: nextAt, backoffUntil: null })
     } catch (error) {
       const now = this.now()
-      if (error instanceof SlackRateLimitedError) {
-        next = error.retryAfterSeconds * 1000
+      const limited = error instanceof SlackRateLimitedError
+      if (limited) {
+        nextAt = now + error.retryAfterSeconds * 1000
       }
       const current = state ?? (await readSlackIntakeState(userDataPath))
       await writeSlackIntakeState(userDataPath, {
         ...current,
         lastPollAt: now,
         lastError: message(error),
-        nextPollAt: now + next
+        nextPollAt: nextAt,
+        backoffUntil: limited ? nextAt : current.backoffUntil
       }).catch(() => undefined)
     } finally {
-      this.schedule(next)
+      this.schedule(nextAt - this.now())
     }
   }
 

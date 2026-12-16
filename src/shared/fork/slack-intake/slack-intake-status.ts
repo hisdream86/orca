@@ -1,3 +1,20 @@
+import {
+  slackIntakeHolidayLookup,
+  slackIntakeHolidayStatus,
+  type SlackIntakeHolidayCache,
+  type SlackIntakeHolidayStatus
+} from './slack-intake-holidays'
+import {
+  slackIntakeLocalTime,
+  slackIntakePollPlan,
+  type SlackIntakeLocalTime,
+  type SlackIntakePollPlan
+} from './slack-intake-schedule'
+import {
+  formatSlackIntakeInterval,
+  formatSlackIntakeWindow,
+  slackIntakeWeekdayName
+} from './slack-intake-schedule-syntax'
 import type { SlackIntakeSettings } from './slack-intake-settings'
 import type { SlackIntakeArchiveState, SlackIntakeState } from './slack-intake-state'
 
@@ -15,12 +32,103 @@ export type SlackIntakeStatus = {
   settings: SlackIntakeSettings
   token: SlackIntakeTokenStatus
   poller: SlackIntakePollerStatus
-  /** `unreadable` and `archive` are missing from runtimes built before they existed. */
+  /** The interval now and why; missing from runtimes built before schedules existed. */
+  plan?: SlackIntakePollPlanStatus
+  /** `unreadable`, `archive` and `backoffUntil` are missing from runtimes built before they existed. */
   state: Omit<
     SlackIntakeState,
-    'handled' | 'failures' | 'sources' | 'threadChats' | 'unreadable' | 'archive'
+    'handled' | 'failures' | 'sources' | 'threadChats' | 'unreadable' | 'archive' | 'backoffUntil'
   > &
-    Partial<Pick<SlackIntakeState, 'unreadable'>> & { archive?: SlackIntakeArchiveStatus }
+    Partial<Pick<SlackIntakeState, 'unreadable' | 'backoffUntil'>> & {
+      archive?: SlackIntakeArchiveStatus
+    }
+}
+
+export type SlackIntakePollPlanStatus = SlackIntakePollPlan & {
+  /** When the interval next changes, local to the schedule: `20:00` today, else `Mon 08:00`. */
+  nextChangeLocal: string | null
+  /** Null without a schedule or with holidays off. */
+  holidays: SlackIntakeHolidayStatus | null
+}
+
+/** Long enough to see a weekend through to Monday morning. */
+const PLAN_STATUS_HORIZON_MS = 3 * 24 * 3600 * 1000
+
+function hhmm(minute: number): string {
+  return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`
+}
+
+function localLabel(local: SlackIntakeLocalTime, today: string | null): string {
+  return local.date === today
+    ? hhmm(local.minute)
+    : `${slackIntakeWeekdayName(local.weekday)} ${hhmm(local.minute)}`
+}
+
+/** The plan as status shows it, holidays read from the cache only (status never fetches). */
+export function slackIntakePollPlanStatus(
+  settings: SlackIntakeSettings,
+  nowMs: number,
+  cache: SlackIntakeHolidayCache
+): SlackIntakePollPlanStatus {
+  const schedule = settings.schedule
+  const useHolidays = schedule !== null && schedule.holidays !== 'none'
+  const plan = slackIntakePollPlan(
+    settings,
+    nowMs,
+    useHolidays ? slackIntakeHolidayLookup(cache) : () => false,
+    PLAN_STATUS_HORIZON_MS
+  )
+  return {
+    ...plan,
+    nextChangeLocal:
+      schedule && plan.nextChangeAt !== null
+        ? localLabel(
+            slackIntakeLocalTime(schedule.timezone, plan.nextChangeAt),
+            plan.local?.date ?? null
+          )
+        : null,
+    holidays:
+      useHolidays && plan.local
+        ? slackIntakeHolidayStatus(cache, schedule.holidays, plan.local.date.slice(0, 4))
+        : null
+  }
+}
+
+function holidayLine(holidays: SlackIntakeHolidayStatus, time: (ms: number) => string): string {
+  if (!holidays.loaded) {
+    return `Holidays: not loaded ${holidays.error ? `(${holidays.error})` : 'yet'}; holidays follow the weekday rules until they load`
+  }
+  const updated = holidays.fetchedAt === null ? '' : `, updated ${time(holidays.fetchedAt)}`
+  const failed = holidays.error ? `; last refresh failed (${holidays.error}), using the cache` : ''
+  return `Holidays: Korean public holidays, ${holidays.count} day${holidays.count === 1 ? '' : 's'} in ${holidays.year}${updated}${failed}`
+}
+
+/** Status lines for the interval now and why, the schedule and the holiday cache. */
+export function slackIntakePlanLines(
+  status: Pick<SlackIntakeStatus, 'settings' | 'plan'>,
+  time: (ms: number) => string
+): string[] {
+  const { settings, plan } = status
+  const schedule = settings.schedule
+  if (!plan || !schedule || plan.reason.kind === 'fixed' || !plan.local) {
+    return [
+      `Interval ${formatSlackIntakeInterval(plan?.intervalSeconds ?? settings.pollIntervalSeconds)} (fixed, no schedule)`
+    ]
+  }
+  const zone = schedule.timezone
+  const why =
+    plan.reason.kind === 'window'
+      ? `${formatSlackIntakeWindow(plan.reason.window, false)} ${zone}`
+      : plan.reason.kind === 'holiday'
+        ? `holiday ${plan.reason.date} ${zone}`
+        : `${slackIntakeWeekdayName(plan.local.weekday)} ${hhmm(plan.local.minute)} ${zone}, outside the windows`
+  const until = plan.nextChangeLocal ? ` until ${plan.nextChangeLocal}` : ''
+  const windows = schedule.windows.map((window) => formatSlackIntakeWindow(window)).join('; ')
+  return [
+    `Interval ${formatSlackIntakeInterval(plan.intervalSeconds)} now (${why})${until}`,
+    `Schedule (${zone}): ${windows || 'no windows'}; ${formatSlackIntakeInterval(schedule.defaultIntervalSeconds)} otherwise${schedule.holidays === 'none' ? '' : ' and on holidays'}`,
+    plan.holidays ? holidayLine(plan.holidays, time) : 'Holidays: off'
+  ]
 }
 
 /** The archive as status shows it: counts, the newest paths and the folder, not the per-thread map. */
