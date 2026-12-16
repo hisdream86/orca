@@ -117,6 +117,10 @@ show in the other. A Linux server where only Orcastra runs can share them with a
 `ln -s ~/.orca/bots ~/.config/orcastra/bots`; the owner's Coder pod does this after moving off
 the official server.
 
+If a paired server's bots do not show in the sidebar, check Settings > Bots > Enable bots: the
+first-bot card's Skip turns it off for every host, paired servers included (upstream behavior, kept
+as is). A fresh Orcastra profile shows that card, since it has no local bot.
+
 Shared on purpose, safe as is:
 
 - **`~/.orca/`**: agent-hook scripts, keybindings, Claude theme sync, and credentials kept under
