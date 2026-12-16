@@ -25,10 +25,14 @@ export type CoderChild = {
 }
 
 export type CoderTunnelDeps = {
-  /** Runs `coder <args>`; reports each output line, then the exit exactly once. */
+  /**
+   * Runs `coder <args>`; reports each output line, then the exit exactly once. `holdStdin` keeps
+   * coder's stdin open; `kill()` then closes it first, so a remote command reading it sees EOF.
+   */
   spawn(
     args: string[],
-    events: { onLine(line: string): void; onExit(exit: CoderChildExit): void }
+    events: { onLine(line: string): void; onExit(exit: CoderChildExit): void },
+    options?: { holdStdin?: boolean }
   ): CoderChild
   /** Whether something accepts TCP connections on 127.0.0.1:<port>. */
   isListening(port: number): Promise<boolean>

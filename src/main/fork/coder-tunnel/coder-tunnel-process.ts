@@ -26,7 +26,10 @@ function coderEnv(): NodeJS.ProcessEnv {
   return { ...process.env, PATH: path }
 }
 
-export const spawnCoder: CoderTunnelDeps['spawn'] = (args, events) => {
+/** After closing a held stdin, how long coder gets to end the remote session itself. */
+const HELD_STDIN_KILL_MS = 2_000
+
+export const spawnCoder: CoderTunnelDeps['spawn'] = (args, events, options) => {
   let done = false
   const finish = (exit: Parameters<typeof events.onExit>[0]): void => {
     if (!done) {
@@ -43,7 +46,9 @@ export const spawnCoder: CoderTunnelDeps['spawn'] = (args, events) => {
     finish({ code: null, signal: null, spawnError: code })
     return { pid: null, kill: () => undefined }
   }
-  child.stdin.end()
+  if (!options?.holdStdin) {
+    child.stdin.end()
+  }
   for (const stream of [child.stdin, child.stdout, child.stderr]) {
     // An unhandled stream error would crash main.
     stream.on('error', () => undefined)
@@ -61,9 +66,19 @@ export const spawnCoder: CoderTunnelDeps['spawn'] = (args, events) => {
   return {
     pid: child.pid ?? null,
     kill: () => {
-      if (child.exitCode === null && child.signalCode === null) {
-        child.kill()
+      const running = (): boolean => child.exitCode === null && child.signalCode === null
+      if (!options?.holdStdin) {
+        if (running()) {
+          child.kill()
+        }
+        return
       }
+      child.stdin.end()
+      setTimeout(() => {
+        if (running()) {
+          child.kill()
+        }
+      }, HELD_STDIN_KILL_MS).unref()
     }
   }
 }

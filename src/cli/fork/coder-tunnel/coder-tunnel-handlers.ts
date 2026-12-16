@@ -17,6 +17,7 @@ import {
 } from '../../../shared/fork/coder-tunnel/coder-tunnel-settings'
 import {
   describeCoderTunnelPhase,
+  describeSignInPorts,
   type CoderTunnelState
 } from '../../../shared/fork/coder-tunnel/coder-tunnel-status'
 
@@ -84,6 +85,10 @@ export function formatListing(result: CoderTunnelListing): string {
       lines.push(`  state: ${row.state.phase} (${describeCoderTunnelPhase(row.state)})`)
       if (row.state.lastError) {
         lines.push(`  last error: ${row.state.lastError}`)
+      }
+      const signIn = describeSignInPorts(row.state.signInForward)
+      if (signIn) {
+        lines.push(`  sign-in forward: ${signIn}`)
       }
     }
   }

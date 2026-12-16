@@ -5,7 +5,7 @@ import {
   type CoderTunnelPhase
 } from '../../../../shared/fork/coder-tunnel/coder-tunnel-status'
 import { coderTunnelDotClass } from './coder-tunnel-phase'
-import { useCoderTunnelText } from './coder-tunnel-text'
+import { signInPortsText, useCoderTunnelText } from './coder-tunnel-text'
 import { useCoderTunnel } from './use-coder-tunnel'
 
 /** Beside a saved server's name: its Coder tunnel state. Renders nothing for other rows. */
@@ -20,10 +20,12 @@ export function ForkCoderTunnelChip({
     return null
   }
   const phase: CoderTunnelPhase = supervising && state ? state.phase : 'stopped'
+  const signInPorts = supervising ? signInPortsText(text, state?.signInForward) : null
   const label = (
     <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
       <span className={cn('size-1.5 shrink-0 rounded-full', coderTunnelDotClass(phase))} />
       {text('chip', { state: text(`phase.${phase}`) })}
+      {signInPorts ? <span>{`\u00b7 ${text('signInChip', { ports: signInPorts })}`}</span> : null}
     </span>
   )
   if (!state?.lastError || isCoderTunnelUp(phase)) {

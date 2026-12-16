@@ -1,4 +1,5 @@
 import type { CoderTunnelConfig, CoderTunnelSettings } from './coder-tunnel-settings'
+import type { SignInForwardState } from './sign-in-forward-ports'
 
 /**
  * - `starting`: our `coder port-forward` runs but does not listen yet.
@@ -35,6 +36,8 @@ export type CoderTunnelState = CoderTunnelConfig & {
   retryAt: number | null
   /** The coder child process, while ours runs. */
   pid: number | null
+  /** Pod sign-in callback ports (claude, tsh) forwarded for this workspace; absent when not running. */
+  signInForward?: SignInForwardState | null
 }
 
 export type CoderTunnelStatus = {
@@ -58,6 +61,31 @@ export function isCoderTunnelUp(phase: CoderTunnelPhase): boolean {
 /** Phases that need the person (or the workspace owner) to act, not just time. */
 export function isCoderTunnelBlocked(phase: CoderTunnelPhase): boolean {
   return phase === 'workspace-stopped' || phase === 'not-logged-in' || phase === 'coder-missing'
+}
+
+/**
+ * The sign-in forward runs once the tunnel is up and keeps running through restarts; it stops
+ * only when the tunnel is blocked on the person or stopped.
+ */
+export function wantsSignInForward(phases: CoderTunnelPhase[], running: boolean): boolean {
+  if (phases.some(isCoderTunnelUp)) {
+    return true
+  }
+  return running && phases.some((phase) => phase !== 'stopped' && !isCoderTunnelBlocked(phase))
+}
+
+/** `52125, 52130 (in use on this computer)`, or null when no port is open on the pod. */
+export function describeSignInPorts(state: SignInForwardState | null | undefined): string | null {
+  if (!state || state.ports.length === 0) {
+    return null
+  }
+  return state.ports
+    .map(({ port, phase }) =>
+      phase === 'forwarding'
+        ? String(port)
+        : `${port} (${phase === 'in-use' ? 'in use on this computer' : 'retrying'})`
+    )
+    .join(', ')
 }
 
 export function describeCoderTunnelPhase(state: CoderTunnelState): string {

@@ -10,7 +10,7 @@ import type {
   CoderTunnelStatus
 } from '../../../../shared/fork/coder-tunnel/coder-tunnel-status'
 import { CODER_TUNNEL_HINTS, coderTunnelDotClass } from './coder-tunnel-phase'
-import { useCoderTunnelText } from './coder-tunnel-text'
+import { signInPortsText, useCoderTunnelText } from './coder-tunnel-text'
 import { publishCoderTunnelStatus, useCoderTunnel } from './use-coder-tunnel'
 
 // Electron prefixes errors thrown in main with the IPC channel; show only main's own message.
@@ -65,6 +65,7 @@ export function CoderTunnelEnvironmentRow({
 
   const phase: CoderTunnelPhase = supervising && state ? state.phase : 'stopped'
   const hint = config ? CODER_TUNNEL_HINTS[phase] : undefined
+  const signInPorts = supervising ? signInPortsText(text, state?.signInForward) : null
 
   return (
     <div className="space-y-1.5 px-4 py-2.5 text-xs">
@@ -111,6 +112,7 @@ export function CoderTunnelEnvironmentRow({
       {config ? (
         <div className="space-y-1 text-muted-foreground">
           {hint ? <p>{text(hint, { workspace: config.workspace })}</p> : null}
+          {signInPorts ? <p>{text('signInRow', { ports: signInPorts })}</p> : null}
           {!supervising ? <p>{text('notSupervising')}</p> : null}
           {state?.lastError ? (
             <p className="break-words font-mono text-2xs">
