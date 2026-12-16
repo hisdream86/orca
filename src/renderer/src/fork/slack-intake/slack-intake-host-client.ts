@@ -3,6 +3,7 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { FORK_SLACK_INTAKE_RPC } from '../../../../shared/fork/slack-intake/slack-intake-ipc-channels'
 import type { SlackIntakeStatus } from '../../../../shared/fork/slack-intake/slack-intake-status'
+import { normalizeSlackIntakeSettings } from '../../../../shared/fork/slack-intake/slack-intake-settings'
 
 export type SlackIntakeHostClient = {
   /** `background`: a refresh nobody asked for, which must not wake an idle host. */
@@ -16,8 +17,16 @@ export type SlackIntakeHostClient = {
 
 /** Slack intake on one runtime, through the RPC `orca slack-intake` uses: this computer's or a paired host's. */
 export function slackIntakeHostClient(target: RuntimeClientTarget): SlackIntakeHostClient {
-  const call = (method: string, params?: unknown, background?: boolean) =>
-    callRuntimeRpc<SlackIntakeStatus>(target, method, params, background ? { background } : {})
+  // A host on another Orcastra build may send another settings shape; fill it to this build's.
+  const call = async (method: string, params?: unknown, background?: boolean) => {
+    const status = await callRuntimeRpc<SlackIntakeStatus>(
+      target,
+      method,
+      params,
+      background ? { background } : {}
+    )
+    return { ...status, settings: normalizeSlackIntakeSettings(status.settings) }
+  }
   return {
     status: (options) => call(FORK_SLACK_INTAKE_RPC.status, undefined, options?.background),
     configure: (patch) => call(FORK_SLACK_INTAKE_RPC.configure, patch),
