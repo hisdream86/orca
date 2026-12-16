@@ -1,14 +1,16 @@
 import { homedir } from 'node:os'
 import { slackIntakeArchiveRoot } from '../../../shared/fork/slack-intake/slack-intake-archive'
 import {
+  readSlackIntakeHolidayCache,
   readSlackIntakeSettings,
   readSlackIntakeState,
   writeSlackIntakeSettings
 } from '../../../shared/fork/slack-intake/slack-intake-files'
 import { applySlackIntakeSettingsPatch } from '../../../shared/fork/slack-intake/slack-intake-settings'
-import type {
-  SlackIntakeControl,
-  SlackIntakeStatus
+import {
+  slackIntakePollPlanStatus,
+  type SlackIntakeControl,
+  type SlackIntakeStatus
 } from '../../../shared/fork/slack-intake/slack-intake-status'
 import type { SlackIntakeService } from './slack-intake-service'
 import {
@@ -30,10 +32,11 @@ export function createSlackIntakeControl(deps: {
   const { userDataPath } = deps
 
   const status = async (): Promise<SlackIntakeStatus> => {
-    const [settings, state, saved] = await Promise.all([
+    const [settings, state, saved, holidays] = await Promise.all([
       readSlackIntakeSettings(userDataPath),
       readSlackIntakeState(userDataPath),
-      hasSlackIntakeToken(userDataPath)
+      hasSlackIntakeToken(userDataPath),
+      readSlackIntakeHolidayCache(userDataPath)
     ])
     const {
       handled: _handled,
@@ -48,6 +51,7 @@ export function createSlackIntakeControl(deps: {
       token: { saved, ...slackIntakeTokenSealing() },
       // Enabled here but idle: the profile's lock is held by another process.
       poller: settings.enabled && poller === 'idle' ? 'elsewhere' : poller,
+      plan: slackIntakePollPlanStatus(settings, Date.now(), holidays),
       state: { ...visible, archive: { ...archive, folder: slackIntakeArchiveRoot(homedir()) } }
     }
   }

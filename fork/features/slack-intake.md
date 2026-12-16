@@ -13,7 +13,8 @@ workspace or start an agent. It runs inside the Orca runtime, so in the desktop 
 
 ### Detect (no AI)
 
-Every 60 s the runtime reads Slack with the owner's user token (xoxp) and finds three kinds:
+Every 60 s, or as the [schedule](#schedule) says, the runtime reads Slack with the owner's user
+token (xoxp) and finds three kinds:
 
 - **mention**: `search.messages` for `<@OWNER>`, newest first, at most 3 pages of 100, from a
   10-minute overlap before the watermark (the newest handled message).
@@ -66,6 +67,62 @@ Limits of the thread-reply approach, all deterministic:
   recently can wait one full rotation (for example 150 DMs: 15 ticks).
 - Replies inside DM threads are found only when the owner took part in that thread (history
   returns top-level messages).
+
+### Schedule
+
+Without a schedule the runtime polls every `pollIntervalSeconds` (default 60 s). With one
+(`schedule` in the settings), the interval depends on the time in the schedule's timezone:
+
+- **Windows:** weekday time ranges with their own interval, e.g. Mon-Fri 08:00-20:00 every 60 s.
+  Start is inclusive, end exclusive; a window ends on the day it starts (split overnight ones).
+  The first matching window wins; at most 8.
+- **Default interval:** any other time, weekends included, and **all day on a public holiday**.
+- **Timezone:** an IANA name (default `Asia/Seoul`), read through `Intl`, so the host clock's own
+  zone (UTC on the pod) and DST do not matter.
+- **When to wake:** after each poll the next wait is the interval at that moment. When the interval
+  changes sooner (08:00 during a 10-minute wait), the poller wakes at that minute and decides
+  again, so the first 08:00 poll is on time. The interval is re-read every wake, so a schedule
+  change applies from the last poll. `orca slack-intake poll` polls at once, whatever the interval;
+  only a Slack rate-limit backoff (`backoffUntil` in the state) holds it.
+- **Holidays (`holidays: kr`, the default; `none` turns it off):** Korean public holidays come from
+  Google's public Korean holiday calendar
+  (`https://calendar.google.com/calendar/ical/ko.south_korea%23holiday%40group.v.calendar.google.com/public/basic.ics`),
+  fetched by the polling runtime with a plain anonymous GET (no cookies, token or user data).
+  - **Which entries count:** that calendar lists public holidays and observances alike, and marks
+    each in its DESCRIPTION: `공휴일` (public holiday) or `기념일` (observance, e.g. 식목일,
+    어버이날, 스승의날, 국군의날, 크리스마스 이브, 섣달 그믐날, which are working days). Only
+    all-day events whose description's first line is `공휴일` (or `Public holiday`, as the English
+    calendar says) count. Substitute holidays (`쉬는 날 …`), election days and multi-day
+    holidays such as 설날 and 추석 are marked `공휴일`, so they count; an event with no description
+    (old exports) counts too. Timed and cancelled events never do. In December 2026 this gave 22
+    days for 2026.
+  - **Cache:** the dates go to `fork-slack-intake-holidays.json` beside the state. A good fetch is
+    refreshed after a day. A failed fetch keeps the cached dates and is retried after a day, or
+    after an hour when there is no cache yet. A response that is not iCalendar or lists no public
+    holiday is a failure. Status never fetches; it reads the cache.
+  - **No cache and no fetch:** holidays follow the weekday rules, and status says so ("Holidays:
+    not loaded …; holidays follow the weekday rules until they load").
+
+```sh
+orca slack-intake set --schedule 'Mon-Fri 08:00-20:00 60s' --schedule-default 10m --timezone Asia/Seoul
+orca slack-intake set --schedule 'Mon-Fri 08:00-12:00 60s; Mon-Fri 13:00-20:00 2m'   # replaces the windows
+orca slack-intake set --schedule-default 15m      # changes only the default interval
+orca slack-intake set --holidays none             # holidays follow the weekday rules
+orca slack-intake set --schedule off              # back to --interval
+```
+
+Days are `Mon-Fri`, `1-5` (1 = Monday), `Sat,Sun`, `Fri-Mon`, `weekdays`, `weekends` or `daily`;
+intervals `60s`, `10m`, `1h` (30 s to 1 h). Each flag changes only its part; a first schedule
+starts from Asia/Seoul, the fixed interval as its default and no windows. `status` shows:
+
+```text
+Interval 60s now (Mon-Fri 08:00-20:00 Asia/Seoul) until 20:00
+Schedule (Asia/Seoul): Mon-Fri 08:00-20:00 60s; 10m otherwise and on holidays
+Holidays: Korean public holidays, 22 days in 2026, updated 2026-12-16 05:56 UTC
+```
+
+`--json` has `plan` (interval, reason, local time, next change, holiday cache summary). A runtime
+built before schedules sends no `plan`; clients then show the fixed interval.
 
 ### Hand off
 
@@ -136,8 +193,9 @@ the bot's sidebar. At most once an hour, after a tick, the poller sweeps them:
 - **Scopes:** `search:read`, `channels:history`, `groups:history`, `im:history`, `mpim:history`,
   `im:read`, `mpim:read`.
 - **Settings and status:**
-  - Settings → Automations → **Slack intake**: on/off, token, interval and max age, hand-off bot,
-    the three kinds (each a switch, all on by default) and excluded users, then status with the
+  - Settings → Automations → **Slack intake**: on/off, token, interval and max age, the schedule
+    (read only: the interval now and why, the windows, the holiday cache; edited with the CLI),
+    hand-off bot, the three kinds (each a switch, all on by default) and excluded users, then status with the
     last poll, last error, a quiet count of unreadable channels skipped, "N chats archived and
     cleaned up, last at <time>" with the archive folder (and the chats whose archive keeps failing),
     and recent messages (their kind and "handed to <bot> chat <id>", or why
@@ -155,6 +213,7 @@ the bot's sidebar. At most once an hour, after a tick, the poller sweeps them:
     ```sh
     printf %s "$SLACK_USER_TOKEN" | orca slack-intake token set   # verifies with auth.test, fills the owner id
     orca slack-intake set --bot Taskcatcher --kinds mention,thread-reply,dm --interval 60 --max-age 24
+    orca slack-intake set --schedule 'Mon-Fri 08:00-20:00 60s' --schedule-default 10m
     orca slack-intake enable
     orca slack-intake status
     orca slack-intake poll
@@ -167,19 +226,20 @@ the bot's sidebar. At most once an hour, after a tick, the poller sweeps them:
 
 - **Data**, all in the profile's userData: `fork-slack-intake-settings.json` (no secrets),
   `fork-slack-intake-state.json` (watermark, start, ledger, read-through points, thread chats,
-  unreadable channels, archive counts and pointers, recent outcomes), `fork-slack-intake-token.json`
-  (sealed), `fork-slack-intake.lock`. Archives are outside the profile, in the server user's
+  unreadable channels, archive counts and pointers, rate-limit backoff, recent outcomes),
+  `fork-slack-intake-holidays.json` (cached Korean public holiday dates, when fetched, last error),
+  `fork-slack-intake-token.json` (sealed), `fork-slack-intake.lock`. Archives are outside the profile, in the server user's
   `~/.taskcatcher/archive/`.
 - Settings from the earlier design (default project, channel map, agent) are dropped on read.
 
 ## Layout
 
-| Layer    | Directory                             | Contents                                                                                                                                      |
-| -------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| shared   | `src/shared/fork/slack-intake/`       | Settings, state, messages and detection, poller tick, hand-off text and chat reuse over a port, files, chat archive sweep and Markdown, tests |
-| main     | `src/main/fork/slack-intake/`         | Slack Web API client, sealed token store, bot port, chat archive port, service loop and lock, control, RPC methods                            |
-| renderer | `src/renderer/src/fork/slack-intake/` | Settings group, host RPC client, host scope context, search entry, own string catalog (`locales/en.json`)                                     |
-| cli      | `src/cli/fork/slack-intake/`          | Specs, flag help, handlers and handler group for `orca slack-intake`                                                                          |
+| Layer    | Directory                             | Contents                                                                                                                                                                                                       |
+| -------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| shared   | `src/shared/fork/slack-intake/`       | Settings, schedule and wake decision, holiday ICS parsing and cache rules, state, messages and detection, poller tick, hand-off text and chat reuse over a port, files, chat archive sweep and Markdown, tests |
+| main     | `src/main/fork/slack-intake/`         | Slack Web API client, sealed token store, holiday calendar fetch, bot port, chat archive port, service loop and lock, control, RPC methods                                                                     |
+| renderer | `src/renderer/src/fork/slack-intake/` | Settings group, schedule row, host RPC client, host scope context, search entry, own string catalog (`locales/en.json`)                                                                                        |
+| cli      | `src/cli/fork/slack-intake/`          | Specs, flag help, handlers and handler group for `orca slack-intake`                                                                                                                                           |
 
 The hand-off reaches the runtime only through `SlackIntakeBotPort` (`slack-intake-handoff.ts`).
 `slack-intake-bot-port.ts` implements it with an `RpcDispatcher` over upstream's
@@ -229,6 +289,8 @@ pnpm test src/renderer/src/fork/slack-intake/SlackIntakeSettingsGroup.test.tsx
 pnpm test src/main/fork/slack-intake/slack-intake-bot-port.test.ts
 pnpm test src/shared/fork/slack-intake/slack-intake-archive.test.ts
 pnpm test src/main/fork/slack-intake/slack-intake-chat-archive-port.test.ts
+pnpm test src/shared/fork/slack-intake/slack-intake-schedule.test.ts
+pnpm test src/main/fork/slack-intake/slack-intake-holiday-calendar.test.ts
 ```
 
 They cover detection of each kind through a fake Slack API (mentions; thread replies only after
@@ -247,6 +309,15 @@ Needs you or unreadable items, recent activity keep it), archive before delete, 
 or a chat that woke keeping the chat and no archive file, the 90-day cleanup, and the pointer in
 the next hand-off. `slack-intake-chat-archive-port.test.ts` runs the port on a test runtime with a
 bot: it reads a chat made by a real hand-off whole, sees a Needs you item, and deletes the chat.
+`slack-intake-schedule.test.ts` covers the interval on a UTC clock read in KST (weekday window,
+its exclusive end, weekend, a holiday that starts at KST midnight), the next boundary (08:00 during
+a 10-minute wait, none on a holiday morning, Friday night to Monday), a DST zone, the wake decision
+(wake at the boundary; "poll now" right after a poll; a backoff holding it), the CLI window syntax,
+settings from before schedules and damaged schedules, schedule patches, and ICS parsing (public
+holidays kept, observances, timed and cancelled events dropped, multi-day expanded).
+`slack-intake-holiday-calendar.test.ts` covers the fetch on a temp profile: no cache and a failed
+fetch keep weekday rules, a good fetch is not repeated within a day, and a later failure (HTTP
+error, or no holidays listed) keeps the cached dates.
 The census tests that the RPC and CLI seams must keep passing are
 `teammate-rules.test.ts`, `lazy-rpc-method-registry.test.ts` and
 `handler-group-manifest.test.ts`, plus `generate-rpc-params-catalog.mjs --check`.

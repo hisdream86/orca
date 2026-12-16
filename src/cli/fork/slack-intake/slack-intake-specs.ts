@@ -34,16 +34,34 @@ export const FORK_SLACK_INTAKE_SPECS: CommandSpec[] = [
     path: ['slack-intake', 'set'],
     summary: 'Change Slack intake options',
     usage:
-      'orca slack-intake set [--bot <name>] [--kinds <mention,thread-reply,dm>] [--interval <seconds>] [--max-age <hours>] [--exclude <U…,U…>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'kinds', 'interval', 'max-age', 'exclude'],
+      'orca slack-intake set [--bot <name>] [--kinds <mention,thread-reply,dm>] [--interval <seconds>] [--schedule <windows>|off] [--schedule-default <interval>] [--timezone <IANA>] [--holidays kr|none] [--max-age <hours>] [--exclude <U…,U…>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'bot',
+      'kinds',
+      'interval',
+      'schedule',
+      'schedule-default',
+      'timezone',
+      'holidays',
+      'max-age',
+      'exclude'
+    ],
     notes: [
+      '--interval is the fixed interval, used while no schedule is set.',
+      '--schedule sets time windows with their own interval, as "<days> <HH:MM>-<HH:MM> <interval>", several separated by ";". Days: Mon-Fri, 1-5 (1 = Monday), Sat,Sun, weekdays, weekends, daily. Intervals: 60s, 10m, 1h (30s to 1h). A window ends after it starts on the same day. "--schedule off" removes the schedule and goes back to --interval.',
+      "--schedule-default is the interval outside the windows and all day on holidays (default: the fixed interval). --timezone is the IANA zone the windows are read in (default Asia/Seoul). --holidays kr (default) treats Korean public holidays, from Google's public holiday calendar fetched once a day, like time outside the windows; none turns that off.",
+      'Each schedule flag changes only its own part; a first schedule starts from Asia/Seoul, the fixed interval and no windows. The poller wakes at a window boundary when it comes before the next poll.',
       '--bot names the Orca bot on this runtime that gets each message (as `orca bot list` prints it; default Taskcatcher). If it does not exist, messages wait and are retried, then skipped after 5 failed attempts.',
       '--kinds replaces which kinds are detected: mention, thread-reply, dm (default all three); pass "" to detect none.',
       '--exclude replaces the list of Slack user ids whose messages are ignored (default U01U66ZPHFG, GitHub notifications); pass "" to clear it.'
     ],
     examples: [
       'orca slack-intake set --bot Taskcatcher --interval 60 --max-age 24',
-      'orca slack-intake set --kinds mention,dm'
+      'orca slack-intake set --kinds mention,dm',
+      "orca slack-intake set --schedule 'Mon-Fri 08:00-20:00 60s' --schedule-default 10m --timezone Asia/Seoul",
+      "orca slack-intake set --schedule 'Mon-Fri 08:00-12:00 60s; Mon-Fri 13:00-20:00 2m'",
+      'orca slack-intake set --schedule off'
     ]
   },
   {
@@ -66,7 +84,7 @@ export const FORK_SLACK_INTAKE_SPECS: CommandSpec[] = [
   },
   {
     path: ['slack-intake', 'poll'],
-    summary: 'Poll Slack now instead of waiting for the next interval',
+    summary: 'Poll Slack now instead of waiting for the next interval or schedule window',
     usage: 'orca slack-intake poll [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: ['Only the process running the poller can poll; a rate-limit backoff still applies.']
@@ -76,7 +94,13 @@ export const FORK_SLACK_INTAKE_SPECS: CommandSpec[] = [
 const FLAG_HELP: Record<string, string> = {
   bot: '--bot <name>           Orca bot that gets each message (default Taskcatcher)',
   kinds: '--kinds <list>         mention,thread-reply,dm (default all three)',
-  interval: '--interval <seconds>   Seconds between polls (30-3600, default 60)',
+  interval: '--interval <seconds>   Seconds between polls without a schedule (30-3600, default 60)',
+  schedule:
+    "--schedule <windows>   '<days> <HH:MM>-<HH:MM> <interval>[; ...]', or off to remove the schedule",
+  'schedule-default': '--schedule-default <interval>  Interval outside the windows and on holidays',
+  timezone: '--timezone <IANA>      Zone the schedule is read in (default Asia/Seoul)',
+  holidays:
+    '--holidays kr|none     Korean public holidays poll at the default interval (default kr)',
   'max-age': '--max-age <hours>      Never hand off messages older than this (default 24)',
   exclude: '--exclude <U…,U…>      Slack user ids whose messages are ignored'
 }
