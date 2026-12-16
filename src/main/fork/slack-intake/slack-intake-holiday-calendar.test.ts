@@ -25,7 +25,8 @@ const settings = normalizeSlackIntakeSettings({
   schedule: {
     timezone: 'Asia/Seoul',
     defaultIntervalSeconds: 600,
-    windows: [{ days: [1, 2, 3, 4, 5], start: '08:00', end: '20:00', intervalSeconds: 60 }]
+    windows: [{ days: [1, 2, 3, 4, 5], start: '08:00', end: '20:00', intervalSeconds: 60 }],
+    holidays: 'kr'
   }
 })
 

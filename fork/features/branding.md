@@ -114,8 +114,8 @@ So Orcastra's bots live in `<userData>/bots`, and Telegram and Lark state in `<u
 That is deliberate: both apps run at once on one Mac, and sharing `~/.orca/bots` would start the
 same bots twice, answering twice and editing the same memory files. A bot made in one app does not
 show in the other. A Linux server where only Orcastra runs can share them with a symlink,
-`ln -s ~/.orca/bots ~/.config/orcastra/bots`; the owner's Coder pod does this after moving off
-the official server.
+`ln -s ~/.orca/bots ~/.config/orcastra/bots`, for example after moving off the official
+server.
 
 If a paired server's bots do not show in the sidebar, check Settings > Bots > Enable bots: the
 first-bot card's Skip turns it off for every host, paired servers included (upstream behavior, kept
@@ -140,8 +140,8 @@ Shared on purpose, safe as is:
 
 ## Use your existing fork profile
 
-The owner's current fork profile is `~/Library/Application Support/orca-slack`. Orcastra does not
-read it. To start Orcastra with that data, quit every Orcastra and fork instance first, then copy
+A profile from an earlier fork build, say `~/Library/Application Support/orca-slack`, is not
+read by Orcastra. To start Orcastra with that data, quit every Orcastra and fork instance first, then copy
 it once:
 
 ```sh
@@ -210,7 +210,7 @@ check or download), override it in `ForkUpdaterSetup` too.
 - Links built by Orca Cloud and orca.dev (and pairing codes) say `orca://`; see the URL scheme
   decision above.
 - The headless server's own updater (`src/main/orcad/updates/`) still reads stablyai/orca
-  releases. Upstream gates it off on arm64 Linux, so the owner's arm64 pod is safe; on x64 a
+  releases. Upstream gates it off on arm64 Linux, so an arm64 server is safe; on x64 a
   supervised Orcastra server could be offered the official release. Update the server with the
   fork's tarball instead.
 - Nested helper apps (`Orca Agents.app`, `Orca Menu Bar.app`, `Orca Computer Use.app`) keep

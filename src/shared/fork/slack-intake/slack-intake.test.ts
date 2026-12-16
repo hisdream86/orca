@@ -35,7 +35,8 @@ const TEAM = 'https://acme.slack.com/'
 const SETTINGS: SlackIntakeSettings = normalizeSlackIntakeSettings({
   enabled: true,
   ownerUserId: OWNER,
-  teamUrl: TEAM
+  teamUrl: TEAM,
+  excludeUserIds: ['U0NOTIFY01']
 })
 
 const ts = (secondsAgo: number): string => `${NOW_S - secondsAgo}.000100`
@@ -180,7 +181,7 @@ describe('Slack intake poller', () => {
       detect: detected([
         message(40, { userId: OWNER, kind: 'dm', text: 'hi' }),
         message(30, { isBot: true }),
-        message(20, { userId: 'U01U66ZPHFG' }),
+        message(20, { userId: 'U0NOTIFY01' }),
         message(10, { text: 'no mention here' })
       ]),
       handOff
@@ -700,10 +701,11 @@ describe('Slack intake hand-off', () => {
 })
 
 describe('Slack intake settings', () => {
-  it('defaults to Taskcatcher and all kinds, and never lets a patch set the owner', () => {
+  it('defaults to Taskcatcher, all kinds and no excluded users, and never lets a patch set the owner', () => {
     const settings = normalizeSlackIntakeSettings({ channelProjects: { eng: 'api' } })
     expect(settings.handoffBot).toBe('Taskcatcher')
     expect(settings.kinds).toEqual(['mention', 'thread-reply', 'dm'])
+    expect(settings.excludeUserIds).toEqual([])
     expect(settings).not.toHaveProperty('channelProjects')
     const patched = applySlackIntakeSettingsPatch(SETTINGS, {
       ownerUserId: 'U0ATTACKER',

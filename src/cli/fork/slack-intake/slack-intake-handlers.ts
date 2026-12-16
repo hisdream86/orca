@@ -166,7 +166,9 @@ function scheduleFlags(context: HandlerContext): Partial<SlackIntakeSchedule> | 
   if (timezone !== undefined) {
     const zone = canonicalTimezone(timezone)
     if (!zone) {
-      throw invalid(new Error(`Unknown timezone "${timezone}"; use an IANA name like Asia/Seoul.`))
+      throw invalid(
+        new Error(`Unknown timezone "${timezone}"; use an IANA name like Europe/Berlin.`)
+      )
     }
     fields.timezone = zone
   }
