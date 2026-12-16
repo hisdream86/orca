@@ -11,6 +11,7 @@ import {
   subscribeHiddenVmCheckouts
 } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { useFolderRootProjectHeaders } from '@/fork/folder-root-filter/use-folder-root-project-headers' // fork(folder-root-filter)
 
 /** Repos that get an empty project header; hidden ones never do, and a filter naming only hidden ones is ignored. */
 export function useEmptyProjectPlaceholderRepoIds(args: {
@@ -25,7 +26,7 @@ export function useEmptyProjectPlaceholderRepoIds(args: {
   const { groupBy, repos, visibleRepos, visibleWorktrees, filterRepoIds, defaultHostId } = args
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const hiddenVmCheckouts = useSyncExternalStore(subscribeHiddenVmCheckouts, readHiddenVmCheckouts)
-  return useMemo(
+  const placeholderRepoIds = useMemo(
     () =>
       getEmptyProjectPlaceholderRepoIds({
         groupBy,
@@ -47,4 +48,13 @@ export function useEmptyProjectPlaceholderRepoIds(args: {
       hiddenVmCheckouts
     ]
   )
+  // fork(folder-root-filter)
+  return useFolderRootProjectHeaders(placeholderRepoIds, {
+    groupBy,
+    repos: visibleRepos,
+    worktreesByRepo,
+    visibleWorktrees,
+    filterRepoIds,
+    hiddenProjects: indexHiddenProjects(repos, defaultHostId)
+  })
 }
