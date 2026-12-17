@@ -11,7 +11,11 @@ export type SlackRawMessage = {
   threadTs: string | null
   userId: string | null
   userName: string | null
+  /** Posted by a bot identity: a `bot_message`, or app markers with no person as `user`. */
   isBot: boolean
+  /** App markers (`bot_id`, `bot_profile`, `app_id`) on a message whose `user` is set: a person posting
+   *  through an app with their own token, or an app posting as its bot user. `users.info` tells which. */
+  viaApp: boolean
   text: string
 }
 
@@ -33,6 +37,8 @@ export type SlackReadApi = {
   directConversations: () => Promise<SlackDirectConversation[]>
   /** Top-level messages at or after `oldestTs`. */
   history: (channelId: string, oldestTs: string) => Promise<SlackRawMessage[]>
+  /** Whether the user is a bot user (`users.info` `is_bot`). */
+  isBotUser: (userId: string) => Promise<boolean>
 }
 
 export type SlackIntakeMessage = {
@@ -46,6 +52,9 @@ export type SlackIntakeMessage = {
   userId: string | null
   userName: string | null
   isBot: boolean
+  viaApp: boolean
+  /** Why an app-posted message counts as a bot's: its author could not be checked. */
+  botCheckError?: string
   text: string
   permalink: string | null
   /** Thread and DM sources it was read from (`thread:<channel>/<ts>`, `dm:<channel>`). */

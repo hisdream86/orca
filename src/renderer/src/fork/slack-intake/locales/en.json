@@ -5,7 +5,7 @@
   "enabled": "Watch Slack",
   "enabledDescription": "Poll Slack for new messages and hand each one to the bot. The first poll starts from now.",
   "token": "Slack user token",
-  "tokenDescription": "A user token (xoxp-…) with search:read, history and im:read/mpim:read scopes. Verified with Slack, then sealed with the host's secret store.",
+  "tokenDescription": "A user token (xoxp-…) with search:read, history, im:read/mpim:read and users:read scopes. Verified with Slack, then sealed with the host's secret store.",
   "tokenSaved": "Saved for {{owner}}",
   "tokenNotSaved": "No token saved",
   "tokenPlaceholder": "xoxp-…",

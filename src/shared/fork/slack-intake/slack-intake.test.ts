@@ -1,83 +1,36 @@
 import { describe, expect, it, vi } from 'vitest'
-import { SlackIntakeDetector, type SlackIntakeDetectInput } from './slack-intake-detect'
-import type {
-  SlackIntakeDetection,
-  SlackIntakeMessage,
-  SlackRawMessage,
-  SlackReadApi,
-  SlackSearchHit
-} from './slack-intake-message'
+import { SlackIntakeDetector } from './slack-intake-detect'
+import type { SlackIntakeMessage } from './slack-intake-message'
 import {
   handOffSlackMessage,
   slackIntakeHandoffMail,
   type SlackIntakeBotPort
 } from './slack-intake-handoff'
-import {
-  runSlackIntakeTick,
-  SLACK_INTAKE_MAX_ATTEMPTS,
-  type SlackHandOffResult
-} from './slack-intake-poller'
+import { runSlackIntakeTick, SLACK_INTAKE_MAX_ATTEMPTS } from './slack-intake-poller'
 import {
   applySlackIntakeSettingsPatch,
-  normalizeSlackIntakeSettings,
-  type SlackIntakeSettings
+  normalizeSlackIntakeSettings
 } from './slack-intake-settings'
 import {
   EMPTY_SLACK_INTAKE_STATE,
   SLACK_INTAKE_UNREADABLE_TTL_MS,
   type SlackIntakeState
 } from './slack-intake-state'
-
-const OWNER = 'U0OWNER01'
-const NOW = 1_800_000_000_000
-const NOW_S = NOW / 1000
-const TEAM = 'https://acme.slack.com/'
-const SETTINGS: SlackIntakeSettings = normalizeSlackIntakeSettings({
-  enabled: true,
-  ownerUserId: OWNER,
-  teamUrl: TEAM,
-  excludeUserIds: ['U0NOTIFY01']
-})
-
-const ts = (secondsAgo: number): string => `${NOW_S - secondsAgo}.000100`
-
-function message(
-  secondsAgo: number,
-  overrides: Partial<SlackIntakeMessage> = {}
-): SlackIntakeMessage {
-  const own = ts(secondsAgo)
-  return {
-    kind: 'mention',
-    channelId: 'C0CHANNEL1',
-    channelName: 'eng',
-    channelType: 'channel',
-    ts: own,
-    threadTs: own,
-    userId: 'U0ASKER001',
-    userName: 'asker',
-    isBot: false,
-    text: `<@${OWNER}> can you look at this?`,
-    permalink: null,
-    sources: [],
-    ...overrides
-  }
-}
-
-function detected(
-  messages: SlackIntakeMessage[],
-  extra: Partial<SlackIntakeDetection> = {}
-): () => Promise<SlackIntakeDetection> {
-  return async () => ({ messages, checked: {}, problems: [], unreadable: {}, ...extra })
-}
-
-function handedTo(chatId: string | null = 'chat-1'): SlackHandOffResult {
-  return { bot: 'Taskcatcher', chatId, detail: `handed to Taskcatcher chat ${chatId}` }
-}
-
-function stateAt(secondsAgo: number, extra: Partial<SlackIntakeState> = {}): SlackIntakeState {
-  const watermark = `${NOW_S - secondsAgo}.000000`
-  return { ...EMPTY_SLACK_INTAKE_STATE, watermarkTs: watermark, startedTs: watermark, ...extra }
-}
+import {
+  detected,
+  fakeApi,
+  handedTo,
+  hit,
+  INPUT,
+  message,
+  NOW,
+  NOW_S,
+  OWNER,
+  raw,
+  SETTINGS,
+  stateAt,
+  ts
+} from './slack-intake.test-fixture'
 
 describe('Slack intake poller', () => {
   it('starts from now on first run, reading and handing off nothing', async () => {
@@ -172,7 +125,7 @@ describe('Slack intake poller', () => {
     expect(next.state.handled[`C0CHANNEL1/${later.ts}`]).toBe(NOW)
   })
 
-  it('passes over own, bot and excluded messages without a hand-off', async () => {
+  it('passes over own, bot and excluded messages, listing only the skips worth seeing', async () => {
     const handOff = vi.fn(async () => handedTo())
     const { state } = await runSlackIntakeTick({
       settings: SETTINGS,
@@ -188,7 +141,10 @@ describe('Slack intake poller', () => {
     })
     expect(handOff).not.toHaveBeenCalled()
     expect(Object.keys(state.handled)).toHaveLength(4)
-    expect(state.recent).toEqual([])
+    expect(state.recent.map(({ ts: at, action, detail }) => [at, action, detail])).toEqual([
+      [ts(10), 'skipped', 'does not mention the owner'],
+      [ts(30), 'skipped', 'bot message']
+    ])
   })
 
   it('groups by Slack thread, and a DM or group DM by conversation, threads in it included', async () => {
@@ -287,73 +243,6 @@ describe('Slack intake poller', () => {
     expect(done.state.sources[source]).toBe(`${NOW_S}.000000`)
   })
 })
-
-function hit(secondsAgo: number, overrides: Partial<SlackSearchHit> = {}): SlackSearchHit {
-  const own = ts(secondsAgo)
-  return {
-    channelId: 'C0CHANNEL1',
-    channelName: 'eng',
-    channelType: 'channel',
-    ts: own,
-    threadTs: own,
-    userId: 'U0ASKER001',
-    userName: 'asker',
-    isBot: false,
-    text: `<@${OWNER}> look`,
-    permalink: `https://acme.slack.com/archives/C0CHANNEL1/p${own.replace('.', '')}`,
-    ...overrides
-  }
-}
-
-function raw(secondsAgo: number, overrides: Partial<SlackRawMessage> = {}): SlackRawMessage {
-  return {
-    ts: ts(secondsAgo),
-    threadTs: null,
-    userId: 'U0ASKER001',
-    userName: 'asker',
-    isBot: false,
-    text: 'hello',
-    ...overrides
-  }
-}
-
-function fakeApi(parts: {
-  mentions?: SlackSearchHit[]
-  own?: SlackSearchHit[]
-  replies?: Record<string, SlackRawMessage[]>
-  dms?: { id: string; type: 'im' | 'mpim' }[]
-  history?: Record<string, SlackRawMessage[]>
-}): SlackReadApi & { calls: string[] } {
-  const calls: string[] = []
-  return {
-    calls,
-    search: async (query) => {
-      calls.push(`search ${query}`)
-      return query.startsWith('from:') ? (parts.own ?? []) : (parts.mentions ?? [])
-    },
-    replies: async (channelId, threadTs, oldestTs) => {
-      calls.push(`replies ${channelId}/${threadTs} from ${oldestTs}`)
-      return parts.replies?.[`${channelId}/${threadTs}`] ?? []
-    },
-    directConversations: async () => {
-      calls.push('dms')
-      return parts.dms ?? []
-    },
-    history: async (channelId, oldestTs) => {
-      calls.push(`history ${channelId} from ${oldestTs}`)
-      return parts.history?.[channelId] ?? []
-    }
-  }
-}
-
-const INPUT: SlackIntakeDetectInput = {
-  settings: SETTINGS,
-  nowMs: NOW,
-  mentionOldestSeconds: NOW_S - 600,
-  floorTs: `${NOW_S - 3600}.000000`,
-  sources: {},
-  unreadable: {}
-}
 
 describe('Slack intake detection', () => {
   it('finds mentions by searching for the owner', async () => {

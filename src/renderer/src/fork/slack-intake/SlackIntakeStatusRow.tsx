@@ -83,7 +83,13 @@ export function SlackIntakeStatusRow({
             <div key={outcome.key} className="flex flex-col gap-0.5 text-xs">
               <div className="flex items-center gap-2">
                 <span
-                  className={outcome.action === 'failed' ? 'text-destructive' : 'text-foreground'}
+                  className={
+                    outcome.action === 'failed'
+                      ? 'text-destructive'
+                      : outcome.action === 'skipped'
+                        ? 'text-muted-foreground'
+                        : 'text-foreground'
+                  }
                 >
                   {outcome.action}
                 </span>
@@ -103,7 +109,11 @@ export function SlackIntakeStatusRow({
                   </Button>
                 ) : null}
               </div>
-              <span className="truncate text-muted-foreground">{outcome.detail}</span>
+              <span className="truncate text-muted-foreground">
+                {outcome.action === 'skipped' && outcome.author
+                  ? `${outcome.detail} \u00b7 ${outcome.author}`
+                  : outcome.detail}
+              </span>
             </div>
           ))}
           {error ? <p className="text-xs text-destructive">{error}</p> : null}

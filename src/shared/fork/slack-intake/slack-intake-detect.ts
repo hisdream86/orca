@@ -14,6 +14,7 @@ import {
   type SlackIntakeDetection,
   type SlackReadApi
 } from './slack-intake-message'
+import { SlackIntakeBotUsers } from './slack-intake-bot-users'
 
 /**
  * Deterministic detection, no AI: three read-only sources, merged and deduped per `<channel>/<ts>`.
@@ -86,6 +87,7 @@ export class SlackIntakeDetector {
   private dms: { at: number; list: SlackDirectConversation[] } | null = null
   private threadCursor = 0
   private dmCursor = 0
+  private readonly botUsers: SlackIntakeBotUsers
 
   private readonly isTransient: (error: unknown) => boolean
   private readonly isUnreadable: (error: unknown) => boolean
@@ -96,6 +98,7 @@ export class SlackIntakeDetector {
   ) {
     this.isTransient = options.isTransient ?? (() => false)
     this.isUnreadable = options.isUnreadable ?? (() => false)
+    this.botUsers = new SlackIntakeBotUsers((userId) => api.isBotUser(userId), this.isTransient)
   }
 
   async detect(input: SlackIntakeDetectInput): Promise<SlackIntakeDetection> {
@@ -134,6 +137,7 @@ export class SlackIntakeDetector {
       await guard('direct messages', () => this.detectDirectMessages(input, detection, guard))
     }
     detection.messages = mergeSlackIntakeMessages(detection.messages)
+    await this.botUsers.resolveAppAuthors(owner, input.nowMs, detection)
     return detection
   }
 
