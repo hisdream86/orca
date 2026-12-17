@@ -74,7 +74,7 @@ export const FORK_SLACK_INTAKE_SPECS: CommandSpec[] = [
     notes: [
       'Reads the token from stdin so it never lands in shell history or a process list.',
       'Verified with Slack auth.test, which also fills in your Slack user id; sealed with the host’s secret store and never written in plain text.',
-      'Needs the search:read, channels:history, groups:history, im:history, mpim:history, im:read and mpim:read scopes. Orca never posts or reacts in Slack.'
+      'Needs the search:read, channels:history, groups:history, im:history, mpim:history, im:read, mpim:read and users:read scopes. Orca never posts or reacts in Slack.'
     ],
     examples: ['printf %s "$SLACK_USER_TOKEN" | orca slack-intake token set']
   },

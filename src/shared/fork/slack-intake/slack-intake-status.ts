@@ -16,7 +16,11 @@ import {
   slackIntakeWeekdayName
 } from './slack-intake-schedule-syntax'
 import type { SlackIntakeSettings } from './slack-intake-settings'
-import type { SlackIntakeArchiveState, SlackIntakeState } from './slack-intake-state'
+import type {
+  SlackIntakeArchiveState,
+  SlackIntakeOutcome,
+  SlackIntakeState
+} from './slack-intake-state'
 
 export type SlackIntakeTokenStatus = {
   saved: boolean
@@ -148,6 +152,31 @@ export function slackIntakeArchiveFailing(archive: SlackIntakeArchiveStatus): {
     .filter((failure) => failure.attempts >= SLACK_INTAKE_ARCHIVE_REPEATED_FAILURES)
     .sort((left, right) => right.at - left.at)
   return { count: failing.length, error: failing[0]?.error ?? null }
+}
+
+/** `Recent messages (2 handed off, 1 skipped):` over the recent rows, counted by action. */
+export function slackIntakeRecentHeader(recent: readonly SlackIntakeOutcome[]): string {
+  const count = (action: SlackIntakeOutcome['action']): number =>
+    recent.filter((outcome) => outcome.action === action).length
+  const parts = [
+    [count('handed-off'), 'handed off'],
+    [count('skipped'), 'skipped'],
+    [count('failed'), 'failed']
+  ]
+    .filter(([n]) => n !== 0)
+    .map(([n, label]) => `${n} ${label}`)
+  return `Recent messages (${parts.join(', ')}):`
+}
+
+/** One recent row for the CLI; a skipped row names its author, since most skips are about who wrote it. */
+export function slackIntakeOutcomeLine(
+  outcome: SlackIntakeOutcome,
+  time: (ms: number) => string
+): string {
+  const where = outcome.channelName ? `#${outcome.channelName}` : outcome.channelId
+  const author = outcome.action === 'skipped' && outcome.author ? ` (from ${outcome.author})` : ''
+  const link = outcome.permalink ? `  ${outcome.permalink}` : ''
+  return `  ${time(outcome.at)}  ${outcome.kind}  ${where}  ${outcome.action}: ${outcome.detail}${author}${link}`
 }
 
 /** Channel ids whose threads intake skips because this token cannot open them. */

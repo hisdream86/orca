@@ -49,6 +49,7 @@ it('hands off to the bot in process: a new chat, then that same chat, else a new
       userId: 'U0ASKER001',
       userName: 'asker',
       isBot: false,
+      viaApp: false,
       text: 'hi',
       permalink: null,
       sources: []

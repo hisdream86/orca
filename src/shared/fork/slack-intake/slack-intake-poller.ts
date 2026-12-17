@@ -41,13 +41,23 @@ export function slackIntakeWindowStart(
   )
 }
 
-/** Why a message is passed over silently, or null to hand it off. */
+/** Skips not listed in recent outcomes: routine, and they would crowd out the hand-offs. */
+const UNRECORDED_SKIPS: ReadonlySet<string> = new Set(['own message', 'excluded user'])
+
+/** Whether a skip is listed in recent outcomes, so status shows why a message was passed over. */
+export function isRecordedSlackSkip(reason: string): boolean {
+  return !UNRECORDED_SKIPS.has(reason)
+}
+
+/** Why a message is passed over without a hand-off, or null to hand it off. */
 export function slackMessageSkipReason(
   message: SlackIntakeMessage,
   settings: Pick<SlackIntakeSettings, 'ownerUserId' | 'excludeUserIds'>
 ): string | null {
   if (message.isBot) {
-    return 'bot message'
+    return message.botCheckError
+      ? `bot message (author not checked: ${message.botCheckError})`
+      : 'bot message'
   }
   if (!message.userId) {
     return 'no author'
@@ -207,7 +217,11 @@ export async function runSlackIntakeTick(
     if (state.handled[key] !== undefined) {
       continue
     }
-    if (slackMessageSkipReason(message, settings)) {
+    const skip = slackMessageSkipReason(message, settings)
+    if (skip) {
+      if (isRecordedSlackSkip(skip)) {
+        record(message, { action: 'skipped', detail: skip })
+      }
       advance(message)
       continue
     }

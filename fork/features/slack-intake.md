@@ -50,9 +50,18 @@ Rules for all three:
 - **Failures:** a failed hand-off stops the tick, so nothing passes it. It is retried next tick and
   recorded as skipped after 5 failed attempts, so one message cannot wedge the queue. A thread or
   DM moves its read-through point only once nothing read from it still waits.
-- **Skipped silently:** the owner's own messages, bot messages and excluded users (none by
+- **Skipped:** the owner's own messages, bot messages and excluded users (none by
   default; set them with `--exclude`, e.g. a notification app's user id), plus membership and
-  channel-setting notices.
+  channel-setting notices. Skips are listed in the recent outcomes as `skipped` with the reason,
+  except own messages and excluded users (routine, and the owner's own choice); at most 20 skipped
+  rows are kept among the 50, so skips never push hand-offs out.
+- **Bot messages:** a message is a bot's when it is a `bot_message`, or carries app markers
+  (`bot_id`, `bot_profile`, `app_id`) with no `user`. A person can post through an app with their
+  own token ("Sent using <app>"): the message carries the app's `bot_id` but its `user` is the
+  person. An app posting as its bot user looks the same, so for app markers with a `user`,
+  `users.info` decides (`is_bot`, cached a day per user). Without `users:read` (or on another
+  error, retried after an hour), a mention is handed off for the bot to judge, while a DM or thread
+  reply counts as a bot's and its skip names the error. A rate limit ends the tick.
 - **Rate limits:** at most about 40 calls per tick (search is Tier 2, the rest Tier 3).
   A 429 ends the tick and waits out `Retry-After`. Any other error reading one thread, DM or kind
   (auth, `missing_scope`, network), except an unreadable channel, skips it for this tick and shows
@@ -195,7 +204,7 @@ the bot's sidebar. At most once an hour, after a tick, the poller sweeps them:
   returned. One poller per profile: the process holding `fork-slack-intake.lock` polls, the others
   stay idle.
 - **Scopes:** `search:read`, `channels:history`, `groups:history`, `im:history`, `mpim:history`,
-  `im:read`, `mpim:read`.
+  `im:read`, `mpim:read`, and `users:read` to tell a person posting through an app from a bot.
 - **Settings and status:**
   - Settings → Automations → **Slack intake**: on/off, token, interval and max age, the schedule
     (read only: the interval now and why, the windows, the holiday cache; edited with the CLI),
@@ -203,7 +212,7 @@ the bot's sidebar. At most once an hour, after a tick, the poller sweeps them:
     last poll, last error, a quiet count of unreadable channels skipped, "N chats archived and
     cleaned up, last at <time>" with the archive folder (and the chats whose archive keeps failing),
     and recent messages (their kind and "handed to <bot> chat <id>", or why
-    not, with an Open thread link).
+    not, skipped rows muted with their author, with an Open thread link).
   - The group edits the host picked in the Settings host picker (badge "On <host>"): it calls the
     same `forkSlackIntake.*` runtime RPC as the CLI with `callRuntimeRpc(target, …)`, so a paired
     server's settings, token and poller are its own. A host whose runtime lacks the methods

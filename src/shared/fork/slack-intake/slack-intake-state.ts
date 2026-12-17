@@ -74,6 +74,8 @@ export type SlackIntakeState = {
 }
 
 export const SLACK_INTAKE_RECENT_LIMIT = 50
+/** Skipped rows kept among the recent ones, so skips never push hand-offs and failures out. */
+export const SLACK_INTAKE_RECENT_SKIPPED_LIMIT = 20
 /** A thread quiet this long starts a new bot chat; also bounds the map. */
 export const SLACK_INTAKE_THREAD_CHAT_TTL_MS = 30 * 24 * 3600 * 1000
 export const SLACK_INTAKE_THREAD_CHAT_LIMIT = 500
@@ -244,7 +246,11 @@ export function withRecentOutcome(
 ): SlackIntakeState {
   // A retried message keeps one row: its latest outcome.
   const rest = state.recent.filter((entry) => entry.key !== outcome.key)
-  return { ...state, recent: [outcome, ...rest].slice(0, SLACK_INTAKE_RECENT_LIMIT) }
+  let skipped = 0
+  const recent = [outcome, ...rest].filter(
+    (entry) => entry.action !== 'skipped' || ++skipped <= SLACK_INTAKE_RECENT_SKIPPED_LIMIT
+  )
+  return { ...state, recent: recent.slice(0, SLACK_INTAKE_RECENT_LIMIT) }
 }
 
 export function isSlackChannelUnreadable(

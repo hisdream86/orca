@@ -18,7 +18,9 @@ import {
 } from '../../../shared/fork/slack-intake/slack-intake-schedule-syntax'
 import {
   slackIntakeArchiveFailing,
+  slackIntakeOutcomeLine,
   slackIntakePlanLines,
+  slackIntakeRecentHeader,
   slackIntakeUnreadableChannels,
   type SlackIntakeStatus
 } from '../../../shared/fork/slack-intake/slack-intake-status'
@@ -91,12 +93,9 @@ export function formatStatus(status: SlackIntakeStatus): string {
     ...archiveLines(status)
   ]
   if (state.recent.length > 0) {
-    lines.push('Recent messages:')
+    lines.push(slackIntakeRecentHeader(state.recent))
     for (const outcome of state.recent.slice(0, 20)) {
-      const where = outcome.channelName ? `#${outcome.channelName}` : outcome.channelId
-      lines.push(
-        `  ${time(outcome.at)}  ${outcome.kind}  ${where}  ${outcome.action}: ${outcome.detail}${outcome.permalink ? `  ${outcome.permalink}` : ''}`
-      )
+      lines.push(slackIntakeOutcomeLine(outcome, time))
     }
   }
   return lines.join('\n')

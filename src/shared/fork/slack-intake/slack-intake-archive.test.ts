@@ -146,6 +146,7 @@ describe('Slack intake chat archive', () => {
       userId: 'U0ASKER001',
       userName: 'asker',
       isBot: false,
+      viaApp: false,
       text: 'one more thing',
       permalink: null,
       sources: []

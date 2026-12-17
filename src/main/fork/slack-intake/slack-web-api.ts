@@ -177,6 +177,11 @@ export class SlackWebApi implements SlackReadApi {
       .map(({ ts, userId, userName, text }) => ({ ts, userId, userName, text }))
   }
 
+  async isBotUser(userId: string): Promise<boolean> {
+    const body = await this.call('users.info', { user: userId })
+    return jsonRecord(body.user).is_bot === true
+  }
+
   /** The whole thread, root first, for the hand-off. */
   async threadMessages(channelId: string, threadTs: string, limit = 200): Promise<SlackMessage[]> {
     const body = await this.call('conversations.replies', {
@@ -193,12 +198,22 @@ export class SlackWebApi implements SlackReadApi {
   }
 }
 
-function isBotMessage(message: JsonRecord): boolean {
+function hasAppMarkers(message: JsonRecord): boolean {
   return (
     typeof message.bot_id === 'string' ||
-    message.subtype === 'bot_message' ||
+    typeof message.app_id === 'string' ||
     (message.bot_profile !== undefined && message.bot_profile !== null)
   )
+}
+
+/** A bot identity posted it. A person posting through an app with their own token keeps their own
+ *  `user` beside the app's `bot_id`, as does an app posting as its bot user; see `viaApp`. */
+function isBotMessage(message: JsonRecord): boolean {
+  return message.subtype === 'bot_message' || (!jsonString(message.user) && hasAppMarkers(message))
+}
+
+function isViaApp(message: JsonRecord): boolean {
+  return !isBotMessage(message) && Boolean(jsonString(message.user)) && hasAppMarkers(message)
 }
 
 /** Membership and channel-setting notices: nobody wrote these to the owner. */
@@ -229,6 +244,7 @@ function toRawMessage(raw: unknown): SlackRawMessage | null {
     userId: jsonString(message.user),
     userName: typeof name === 'string' && name ? name : null,
     isBot: isBotMessage(message),
+    viaApp: isViaApp(message),
     text: typeof message.text === 'string' ? message.text : ''
   }
 }
@@ -264,6 +280,7 @@ function toSearchHit(raw: unknown): SlackSearchHit | null {
     userId: jsonString(match.user),
     userName: jsonString(match.username),
     isBot: isBotMessage(match),
+    viaApp: isViaApp(match),
     text: typeof match.text === 'string' ? match.text : '',
     permalink
   }
