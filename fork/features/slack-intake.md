@@ -17,7 +17,10 @@ Every 60 s, or as the [schedule](#schedule) says, the runtime reads Slack with t
 token (xoxp) and finds three kinds:
 
 - **mention**: `search.messages` for `<@OWNER>`, newest first, at most 3 pages of 100, from a
-  10-minute overlap before the watermark (the newest handled message).
+  10-minute overlap before the watermark (the newest handled message). A hit must have `<@OWNER>`
+  in its text. Search returns an empty `text` for a message an app built from blocks or
+  attachments, so such a message's text is read from them: header and section text, section
+  fields, context elements and attachment text.
 - **thread-reply**: new replies in threads the owner took part in (posted the root or any reply).
   - Which threads: `search.messages` for `from:<@OWNER>` over the last 7 days (at most 2 pages,
     so the owner's 200 newest messages) names each thread the owner posted in, from the
@@ -59,9 +62,11 @@ Rules for all three:
   (`bot_id`, `bot_profile`, `app_id`) with no `user`. A person can post through an app with their
   own token ("Sent using <app>"): the message carries the app's `bot_id` but its `user` is the
   person. An app posting as its bot user looks the same, so for app markers with a `user`,
-  `users.info` decides (`is_bot`, cached a day per user). Without `users:read` (or on another
-  error, retried after an hour), a mention is handed off for the bot to judge, while a DM or thread
-  reply counts as a bot's and its skip names the error. A rate limit ends the tick.
+  `users.info` decides (`is_bot`, cached a day per user). Search hits carry no app markers, so
+  there a message with a `user` that has blocks or attachments but no text counts as posted
+  through an app too, and `users.info` decides. Without `users:read` (or on another error, retried
+  after an hour), a mention is handed off for the bot to judge, while a DM or thread reply counts
+  as a bot's and its skip names the error. A rate limit ends the tick.
 - **Rate limits:** at most about 40 calls per tick (search is Tier 2, the rest Tier 3).
   A 429 ends the tick and waits out `Retry-After`. Any other error reading one thread, DM or kind
   (auth, `missing_scope`, network), except an unreadable channel, skips it for this tick and shows
