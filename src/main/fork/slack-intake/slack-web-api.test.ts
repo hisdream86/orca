@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { slackMessageSkipReason } from '../../../shared/fork/slack-intake/slack-intake-poller'
 import { SlackWebApi, type SlackFetch } from './slack-web-api'
 
 const respond =
@@ -45,6 +46,50 @@ describe('Slack Web API bot signal', () => {
       ['1800000000.000004', true, false],
       ['1800000000.000005', true, false]
     ])
+  })
+
+  it('reads a search hit built from blocks or attachments, whose text search leaves empty', async () => {
+    const owner = 'U0OWNER01'
+    const channel = { id: 'C0CHANNEL1', name: 'eng' }
+    const api = new SlackWebApi(
+      'xoxp-test',
+      respond({
+        ok: true,
+        messages: {
+          paging: { pages: 1 },
+          matches: [
+            {
+              ts: '1800000000.000002',
+              user: 'U0PERSON01',
+              text: '',
+              channel,
+              blocks: [
+                { type: 'section', text: { type: 'mrkdwn', text: `<@${owner}> please review` } },
+                { type: 'context', elements: [{ type: 'mrkdwn', text: '*Sent using* @app' }] }
+              ]
+            },
+            {
+              ts: '1800000000.000001',
+              user: 'U0PERSON01',
+              text: '',
+              channel,
+              attachments: [{ fallback: 'notice', text: `<@${owner}> took the ticket` }]
+            }
+          ]
+        }
+      })
+    )
+    const hits = await api.search(`<@${owner}>`, 1_799_999_000, 1)
+    expect(hits.map(({ text, viaApp }) => [text, viaApp])).toEqual([
+      [`<@${owner}> please review\n*Sent using* @app`, true],
+      [`<@${owner}> took the ticket`, true]
+    ])
+    expect(
+      slackMessageSkipReason(
+        { ...hits[0], kind: 'mention', sources: [] },
+        { ownerUserId: owner, excludeUserIds: [] }
+      )
+    ).toBeNull()
   })
 
   it('reads is_bot from users.info', async () => {

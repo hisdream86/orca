@@ -13,8 +13,9 @@ export type SlackRawMessage = {
   userName: string | null
   /** Posted by a bot identity: a `bot_message`, or app markers with no person as `user`. */
   isBot: boolean
-  /** App markers (`bot_id`, `bot_profile`, `app_id`) on a message whose `user` is set: a person posting
-   *  through an app with their own token, or an app posting as its bot user. `users.info` tells which. */
+  /** App markers (`bot_id`, `bot_profile`, `app_id`), or blocks with no text (search drops the markers),
+   *  on a message whose `user` is set: a person posting through an app with their own token, or an app
+   *  posting as its bot user. `users.info` tells which. */
   viaApp: boolean
   text: string
 }

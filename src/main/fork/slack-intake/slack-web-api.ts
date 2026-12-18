@@ -5,7 +5,11 @@ import type {
   SlackReadApi,
   SlackSearchHit
 } from '../../../shared/fork/slack-intake/slack-intake-message'
-import type { SlackMessage } from '../../../shared/fork/slack-intake/slack-intake-format'
+import {
+  isSlackBlockOnlyMessage,
+  slackMessageText,
+  type SlackMessage
+} from '../../../shared/fork/slack-intake/slack-intake-format'
 import { isSlackTs, slackTsSeconds } from '../../../shared/fork/slack-intake/slack-intake-state'
 import { parseSlackThreadUrl } from '../../../shared/fork/slack/slack-thread-url'
 import {
@@ -212,8 +216,13 @@ function isBotMessage(message: JsonRecord): boolean {
   return message.subtype === 'bot_message' || (!jsonString(message.user) && hasAppMarkers(message))
 }
 
+/** Search drops app markers, so a block-built message with a person as `user` counts as via an app too. */
 function isViaApp(message: JsonRecord): boolean {
-  return !isBotMessage(message) && Boolean(jsonString(message.user)) && hasAppMarkers(message)
+  return (
+    !isBotMessage(message) &&
+    Boolean(jsonString(message.user)) &&
+    (hasAppMarkers(message) || isSlackBlockOnlyMessage(message))
+  )
 }
 
 /** Membership and channel-setting notices: nobody wrote these to the owner. */
@@ -245,7 +254,7 @@ function toRawMessage(raw: unknown): SlackRawMessage | null {
     userName: typeof name === 'string' && name ? name : null,
     isBot: isBotMessage(message),
     viaApp: isViaApp(message),
-    text: typeof message.text === 'string' ? message.text : ''
+    text: slackMessageText(message)
   }
 }
 
@@ -281,7 +290,7 @@ function toSearchHit(raw: unknown): SlackSearchHit | null {
     userName: jsonString(match.username),
     isBot: isBotMessage(match),
     viaApp: isViaApp(match),
-    text: typeof match.text === 'string' ? match.text : '',
+    text: slackMessageText(match),
     permalink
   }
 }

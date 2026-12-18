@@ -1,3 +1,5 @@
+import { jsonArray, jsonRecord, jsonString, type JsonRecord } from './slack-intake-json'
+
 /** Slack messages as plain text for the hand-off; deterministic, no model decides anything here. */
 
 export type SlackMessage = {
@@ -5,6 +7,37 @@ export type SlackMessage = {
   userId: string | null
   userName: string | null
   text: string
+}
+
+/** Whether the message has no text of its own but blocks or attachments, as apps build them. */
+export function isSlackBlockOnlyMessage(message: JsonRecord): boolean {
+  return (
+    !jsonString(message.text)?.trim() &&
+    (jsonArray(message.blocks).length > 0 || jsonArray(message.attachments).length > 0)
+  )
+}
+
+function blockTexts(block: JsonRecord): string[] {
+  return [jsonRecord(block.text), ...jsonArray(block.fields), ...jsonArray(block.elements)]
+    .map((part) => jsonString(jsonRecord(part).text))
+    .filter((text): text is string => text !== null)
+}
+
+/** The message's text; search leaves it empty for block-built messages, so read their block and
+ *  attachment text (header, section text and fields, context elements, attachment text). */
+export function slackMessageText(message: JsonRecord): string {
+  if (!isSlackBlockOnlyMessage(message)) {
+    return typeof message.text === 'string' ? message.text : ''
+  }
+  const attachments = jsonArray(message.attachments).map(jsonRecord)
+  const blocks = [
+    ...jsonArray(message.blocks),
+    ...attachments.flatMap((attachment) => jsonArray(attachment.blocks))
+  ].map(jsonRecord)
+  const attachmentTexts = attachments.map(
+    (attachment) => jsonString(attachment.text) ?? jsonString(attachment.fallback)
+  )
+  return [...blocks.flatMap(blockTexts), ...attachmentTexts].filter(Boolean).join('\n')
 }
 
 /** Slack mrkdwn to plain text: `<url|label>` -> label, `<#C1|eng>` -> #eng, entities decoded. */
