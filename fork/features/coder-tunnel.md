@@ -76,9 +76,9 @@ persistence. Nothing outlives the app.
   - **Status:** the chip reads e.g. "Coder: connected" followed by "sign-in forward: 50088" while a port is
     open; the server's row under Open through Coder and `orca coder-tunnel status` show the same.
 
-- **Headless serve never does this:** the supervisor starts only when
-  `desktop-core-composition` runs outside serve mode; the probe gate answers "go ahead" when no
-  supervisor runs.
+- **Headless serve never does this:** the supervisor starts with the desktop app's deferred core
+  services, and `startForkCoderTunnel` returns at once in serve mode; the probe gate answers
+  "go ahead" when no supervisor runs.
 - **Data**, in the profile's userData: `fork-coder-tunnel-settings.json` (the setting, keyed by
   environment id) and `fork-coder-tunnel-status.json` (written by the app on each change, for
   `orca coder-tunnel status`). The app watches the settings file, so CLI changes apply live.
@@ -137,14 +137,14 @@ git grep -n "fork(coder-tunnel)" -- ':!fork/' ':!FORK.md' ':!src/**/fork/**'
 
 | Upstream file                                                                                   | What to re-apply                                                                                                                                                                                                   |
 | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/main/core-desktop/desktop-core-composition.ts`                                             | Inside `if (!native.isServeMode())`: call `startForkCoderTunnel()` (desktop only)                                                                                                                                  |
+| `src/main/core-desktop/desktop-core-deferred-maintenance.ts`                                    | In `registerDeferredDesktopCoreServices`: call `startForkCoderTunnel()` (it returns in serve mode). Moved out of `desktop-core-composition.ts` in v1.4.313, which hit upstream's 300-line limit                    |
 | `src/main/ipc/runtime-environments/status/runtime-environment-status-owner.ts`                  | In the status probe, after the `ssh-tunnel` block: `await ensureForkCoderTunnel(environment.id, signal)`; a non-null result is returned as `runtimeHostStatusFailure(code, message)`, then the `isCurrent()` check |
 | `src/main/ipc/register-core-handlers/register-core-handlers.ts`                                 | Call `registerForkCoderTunnelHandlers()` in the eager block                                                                                                                                                        |
 | `src/renderer/src/components/settings/runtime-environments/catalog/RuntimeEnvironmentsPane.tsx` | Import and render `<ForkCoderTunnelSection environments={environments} />` after the Servers list                                                                                                                  |
 | `src/renderer/src/components/settings/host-rows/ServerListRow.tsx`                              | Import and render `<ForkCoderTunnelChip environmentId={sectionId} />` after `{chips}` in the inline-status row (renders nothing for rows without a tunnel)                                                         |
 | `src/cli/specs/index.ts`                                                                        | Append `...FORK_CODER_TUNNEL_SPECS`                                                                                                                                                                                |
 | `src/cli/dispatch/handler-group-manifest.ts`                                                    | Add `FORK_CODER_TUNNEL_HANDLER_GROUP` to `HANDLER_GROUPS`                                                                                                                                                          |
-| `src/cli/discovery/command-scoped-flag-help.ts`                                                 | `forkCoderTunnelFlagHelp(command, flag) ??` in the fork chain                                                                                                                                                      |
+| `src/cli/fork/core/fork-flag-help.ts`                                                           | Fork-only: `forkCoderTunnelFlagHelp(command, flag) ??` in the chain (the upstream seam is `fork(core)`)                                                                                                            |
 | `src/cli/discovery/root-help-text-primary.ts`                                                   | One `coder-tunnel` help line under Environments                                                                                                                                                                    |
 
 Fork-core files (never conflict): `src/shared/fork/core/orca-fork-api.ts` (the `coderTunnel` key) and

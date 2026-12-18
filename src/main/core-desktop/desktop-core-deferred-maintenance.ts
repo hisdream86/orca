@@ -10,6 +10,8 @@ import { wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
 import { hasWslMoveJournalFiles } from '../startup/wsl-move-startup-probe'
 // fork(slack-intake): Slack intake poller.
 import { scheduleForkSlackIntakeStart } from '../fork/slack-intake/schedule-fork-slack-intake'
+// fork(coder-tunnel): keeps Coder port-forwards up; desktop app only, never headless serve.
+import { startForkCoderTunnel } from '../fork/coder-tunnel/schedule-fork-coder-tunnel'
 
 const STAR_NAG_IPC_CHANNELS = [
   'star-nag:dismiss',
@@ -46,6 +48,7 @@ export function registerDeferredDesktopCoreServices(
   })
   registerWorkspaceCleanupRunnerLoader(runtime, cleanupRunner.ensure)
   scheduleForkSlackIntakeStart(runtime, providerMaintenanceReady, isQuitting) // fork(slack-intake)
+  startForkCoderTunnel() // fork(coder-tunnel)
 
   const ensureStarNag = memoizeSuccessfulLoad(() =>
     import('../star-nag/service').then(({ StarNagService }) => {

@@ -253,16 +253,17 @@ is left alone; to move its data over, see
 git grep -n "fork(core)" -- ':!fork/' ':!FORK.md' ':!src/**/fork/**'
 ```
 
-| Upstream file                                                                              | What to re-apply                                                                                           |
-| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `AGENTS.md`                                                                                | The short "This repository is a fork" section near the top, pointing agents to this file                   |
-| `src/preload/index.ts`                                                                     | Side-effect import `./fork/core/expose-orca-fork-api`                                                      |
-| `src/shared/worktree/types.ts`                                                             | Import `ForkAttachmentProvider`, then add `\| ForkAttachmentProvider` to `WorkspaceAttachment['provider']` |
-| `src/shared/workspace-attachments/workspace-attachment-normalization.ts`                   | Import `isForkAttachmentProvider` from `fork/core` (its uses are `fork(slack)` seams)                      |
-| `src/shared/workspace-attachments/workspace-attachments.ts`                                | Same import                                                                                                |
-| `src/shared/workspace-attachments/workspace-reference-identity.ts`                         | Same import                                                                                                |
-| `src/renderer/src/components/sidebar/workspace-card/review/workspace-reference-details.ts` | Same import                                                                                                |
-| `src/renderer/src/lib/workspace/search/worktrees/worktree-palette-evidence.ts`             | Same import                                                                                                |
+| Upstream file                                                                              | What to re-apply                                                                                                    |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `AGENTS.md`                                                                                | The short "This repository is a fork" section near the top, pointing agents to this file                            |
+| `src/preload/index.ts`                                                                     | Side-effect import `./fork/core/expose-orca-fork-api`                                                               |
+| `src/cli/discovery/command-scoped-flag-help.ts`                                            | Import `forkFlagHelp` from `../fork/core/fork-flag-help`; return `forkFlagHelp(command, flag) ?? <upstream lookup>` |
+| `src/shared/worktree/types.ts`                                                             | Import `ForkAttachmentProvider`, then add `\| ForkAttachmentProvider` to `WorkspaceAttachment['provider']`          |
+| `src/shared/workspace-attachments/workspace-attachment-normalization.ts`                   | Import `isForkAttachmentProvider` from `fork/core` (its uses are `fork(slack)` seams)                               |
+| `src/shared/workspace-attachments/workspace-attachments.ts`                                | Same import                                                                                                         |
+| `src/shared/workspace-attachments/workspace-reference-identity.ts`                         | Same import                                                                                                         |
+| `src/renderer/src/components/sidebar/workspace-card/review/workspace-reference-details.ts` | Same import                                                                                                         |
+| `src/renderer/src/lib/workspace/search/worktrees/worktree-palette-evidence.ts`             | Same import                                                                                                         |
 
 Files that are fork-only and never conflict: `FORK.md`, `.fork-base`, `fork/` (feature notes),
 `config/fork/`, and every `src/**/fork/` directory.

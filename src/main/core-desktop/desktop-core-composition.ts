@@ -50,8 +50,6 @@ import { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktr
 import { feedAgentSessionStats } from '../stats/agent-session-stats-feed'
 import { feedPRRefreshStats } from '../stats/pr-refresh-stats-feed'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
-// fork(coder-tunnel): keeps Coder port-forwards up; desktop app only, never headless serve.
-import { startForkCoderTunnel } from '../fork/coder-tunnel/schedule-fork-coder-tunnel'
 
 import type {
   DesktopCoreComposition,
@@ -247,7 +245,6 @@ export async function composeDesktopCore(
   if (!native.isServeMode()) {
     // Converted only by the desktop quit.
     runtime.allowOrchestrationDbConversion()
-    startForkCoderTunnel() // fork(coder-tunnel)
   }
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
