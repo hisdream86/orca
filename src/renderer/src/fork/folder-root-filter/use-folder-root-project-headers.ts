@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { withFolderRootProjectHeaders } from '../../../../shared/fork/folder-root-filter/folder-root-project-headers'
 
 type HeaderArgs = Omit<
@@ -12,7 +12,7 @@ export function useFolderRootProjectHeaders(
   placeholderRepoIds: Set<string>,
   args: HeaderArgs
 ): Set<string> {
-  const hideDefaultBranchWorkspace = useAppStore((s) => s.hideDefaultBranchWorkspace)
+  const hideDefaultBranchWorkspace = useAppStoreKey('hideDefaultBranchWorkspace')
   const { groupBy, repos, worktreesByRepo, visibleWorktrees, filterRepoIds, hiddenProjects } = args
   return useMemo(
     () =>
