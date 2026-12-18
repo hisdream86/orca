@@ -11,13 +11,17 @@ import {
   isOwnerWorkspace
 } from './workspace-idle-input'
 
-// Every entry point swallows its own failure: a stamp must never cost the owner a keystroke.
-function note(worktreeId: string): void {
+// Every entry point runs inside this: a stamp must never cost the owner a keystroke or a send.
+function safely(stamp: () => void): void {
   try {
-    forkWorkspaceIdleRecorder().noteInput(worktreeId)
+    stamp()
   } catch {
-    // No app environment (some tests) or no profile yet.
+    // No app environment (some tests), no profile yet, or a caller shaped unlike the real one.
   }
+}
+
+function note(worktreeId: string): void {
+  forkWorkspaceIdleRecorder().noteInput(worktreeId)
 }
 
 /** fork(workspace-idle) seam in write-input.ts: this computer's window typed into a local PTY. */
@@ -27,14 +31,16 @@ export function noteForkWindowTerminalInput(
   inputKind: TerminalInputKind,
   data: string
 ): void {
-  // A paired server's terminal is that server's to record.
-  if (!runtime || isRemoteRuntimePtyId(ptyId) || !isOwnerWindowTerminalInput(inputKind, data)) {
-    return
-  }
-  const worktreeId = runtime.getKnownWorktreeIdForPty(ptyId)
-  if (isOwnerWorkspace(worktreeId)) {
-    note(worktreeId)
-  }
+  safely(() => {
+    // A paired server's terminal is that server's to record.
+    if (!runtime || isRemoteRuntimePtyId(ptyId) || !isOwnerWindowTerminalInput(inputKind, data)) {
+      return
+    }
+    const worktreeId = runtime.getKnownWorktreeIdForPty(ptyId)
+    if (isOwnerWorkspace(worktreeId)) {
+      note(worktreeId)
+    }
+  })
 }
 
 /** fork(workspace-idle) seam in the runtime's sendTerminal: a window or phone sent this host input. */
@@ -43,9 +49,11 @@ export function noteForkTerminalSend(
   action: { text?: string; enter?: boolean; interrupt?: boolean },
   options: { inputKind: TerminalInputKind; inputSource?: TerminalInputSource }
 ): void {
-  if (isOwnerWorkspace(worktreeId) && isOwnerTerminalSend(action, options)) {
-    note(worktreeId)
-  }
+  safely(() => {
+    if (isOwnerWorkspace(worktreeId) && isOwnerTerminalSend(action, options)) {
+      note(worktreeId)
+    }
+  })
 }
 
 /** fork(workspace-idle) seam in sendTerminalAgentPrompt: a prompt typed to a running agent. */
@@ -78,15 +86,13 @@ export function noteForkChatSend(
   sessionId: string,
   result: { ok: boolean }
 ): void {
-  if (!result.ok || !isOwnerChatSend(context)) {
-    return
-  }
-  try {
+  safely(() => {
+    if (!result.ok || !isOwnerChatSend(context)) {
+      return
+    }
     const worktreeId = host.deps.store.getConversation(sessionId)?.location.workspaceId
     if (isOwnerWorkspace(worktreeId)) {
       note(worktreeId)
     }
-  } catch {
-    // An unreadable record is no stamp.
-  }
+  })
 }

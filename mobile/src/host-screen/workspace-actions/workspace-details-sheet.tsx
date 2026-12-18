@@ -30,6 +30,8 @@ import {
 } from './workspace-details-model'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { WorkspaceAttachmentLabelFormats } from '../../../../src/shared/workspace-attachments/workspace-attachments'
+// fork(slack): labels for the fork's attachment providers.
+import { FORK_ATTACHMENT_PROVIDER_LABELS } from '../../../../src/shared/fork/core/fork-attachment-provider'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
@@ -42,7 +44,8 @@ const PROVIDER_LABELS: Record<WorkspaceDetailLink['provider'], string> = {
   jira: 'Jira',
   bitbucket: 'Bitbucket',
   'azure-devops': 'Azure DevOps',
-  gitea: 'Gitea'
+  gitea: 'Gitea',
+  ...FORK_ATTACHMENT_PROVIDER_LABELS // fork(slack)
 }
 function stateLabels(t: Translate): Record<string, string> {
   return {

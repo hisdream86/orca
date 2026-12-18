@@ -120,6 +120,10 @@ There is no CLI for them.
 `git grep -n "fork(workspace-idle)"` is the source of truth. If a rebase conflicts on a seam, keep
 upstream's change and re-apply the seam.
 
+Each entry point in `workspace-idle-input-seams.ts` runs its whole body inside `safely()`: the
+seams sit in upstream's input paths, so a failed stamp must never fail a keystroke, a send or an
+upstream test whose runtime stub lacks a method the seam calls.
+
 ```sh
 git grep -n "fork(workspace-idle)" -- ':!fork/' ':!FORK.md' ':!src/**/fork/**'
 ```

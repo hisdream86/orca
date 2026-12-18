@@ -175,27 +175,27 @@ import TypeScript); change both together.
 git grep -n "fork(branding)" -- ':!fork/' ':!FORK.md' ':!src/**/fork/**' ':!config/fork/**'
 ```
 
-| Upstream file                                                      | What to re-apply                                                                                                                  |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `config/electron-builder.config.cjs`                               | Last line: `module.exports = require('./fork/branding/electron-builder-branding.cjs')(module.exports)`                            |
-| `resources/darwin/bin/orca`                                        | `ELECTRON="$CONTENTS/MacOS/Orcastra"`; the `orcastra` block before `SESSION_CLI=` that unsets `ORCA_*` from another app's session |
-| `src/main/startup/main-process-preflight.ts`                       | Call `applyForkBrandingStartup(isDev)` right after `configureDevUserDataPath(isDev)`                                              |
-| `src/main/startup/profile-startup/single-instance-lock.ts`         | `second-instance`: pass `argv.map(toUpstreamOrcaUrl)`                                                                             |
-| `src/main/startup/profile-startup/dev-instance-identity.ts`        | `BASE_APP_NAME = FORK_APP_NAME`, `BASE_APP_USER_MODEL_ID = FORK_APP_ID`                                                           |
-| `src/main/startup/open-routing/orca-protocol-registration.ts`      | Windows registration uses `FORK_URL_SCHEME` instead of `'orca'` (2 places)                                                        |
-| `src/main/updater/updater-service.ts`                              | `const updater: UpdaterSetup = new ForkUpdaterSetup()`; `UpdaterSetup` becomes a type import                                      |
-| `src/cli/runtime/profile/metadata.ts`                              | `getPlatformUserDataPath`: `FORK_USER_DATA_DIR_NAME` instead of `'orca'` (3 platforms)                                            |
-| `src/main/cli/installation/cli-install-constants.ts`               | `DEFAULT_MAC_COMMAND_PATH` uses `FORK_CLI_COMMAND_NAME`                                                                           |
-| `src/main/cli/installation/cli-install-location.ts`                | `commandName`: `FORK_CLI_COMMAND_NAME` on macOS                                                                                   |
-| `src/shared/i18n/orca-i18n-instance.ts`                            | Import; `i18n.use(forkBrandingPostProcessor)` after the backend; `postProcess: [forkBrandingPostProcessor.name]` in init          |
-| `src/main/window/createMainWindow.ts`                              | Initial `title`: `FORK_APP_NAME` instead of `'Orca'`                                                                              |
-| `src/main/window/window-title-status.ts`                           | Main window base title: `FORK_APP_NAME` instead of `'Orca'` (2 places)                                                            |
-| `src/main/window/main-window/main-window-close-lifecycle.ts`       | Tray-minimize notification title: `FORK_APP_NAME`                                                                                 |
-| `src/main/tray/system-tray.ts`                                     | `baseTooltip()`: `FORK_APP_NAME` (production tooltip; the DEV tooltip stays)                                                      |
-| `src/main/tray/mac-menu-bar-image.ts`                              | Menu bar template imports point at `resources/fork/branding/orcastra-menu-barTemplate{,@2x}.png`                                  |
-| `src/main/window/desktop-integration/app-icon.ts`                  | `classicIcon` import points at `resources/fork/branding/orcastra-256.png`                                                         |
-| `src/main/window/desktop-integration/async-window-icon.ts`         | Same `classicIcon` import                                                                                                         |
-| `src/renderer/src/components/settings/appearance/app-icon-urls.ts` | `classicIconUrl` import points at `resources/fork/branding/orcastra-256.png`                                                      |
+| Upstream file                                                      | What to re-apply                                                                                                         |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `config/electron-builder.config.cjs`                               | Last line: `module.exports = require('./fork/branding/electron-builder-branding.cjs')(module.exports)`                   |
+| `resources/darwin/bin/orca`                                        | `ELECTRON="$CONTENTS/MacOS/Orcastra"`, else `MacOS/Orca`; the `orcastra` block before `SESSION_CLI=` unsetting `ORCA_*`  |
+| `src/main/startup/main-process-preflight.ts`                       | Call `applyForkBrandingStartup(isDev)` right after `configureDevUserDataPath(isDev)`                                     |
+| `src/main/startup/profile-startup/single-instance-lock.ts`         | `second-instance`: pass `argv.map(toUpstreamOrcaUrl)`                                                                    |
+| `src/main/startup/profile-startup/dev-instance-identity.ts`        | `BASE_APP_NAME = FORK_APP_NAME`, `BASE_APP_USER_MODEL_ID = FORK_APP_ID`                                                  |
+| `src/main/startup/open-routing/orca-protocol-registration.ts`      | Windows registration uses `FORK_URL_SCHEME` instead of `'orca'` (2 places)                                               |
+| `src/main/updater/updater-service.ts`                              | `const updater: UpdaterSetup = new ForkUpdaterSetup()`; `UpdaterSetup` becomes a type import                             |
+| `src/cli/runtime/profile/metadata.ts`                              | `getPlatformUserDataPath`: `FORK_USER_DATA_DIR_NAME` instead of `'orca'` (3 platforms)                                   |
+| `src/main/cli/installation/cli-install-constants.ts`               | `DEFAULT_MAC_COMMAND_PATH` uses `FORK_CLI_COMMAND_NAME`                                                                  |
+| `src/main/cli/installation/cli-install-location.ts`                | `commandName`: `FORK_CLI_COMMAND_NAME` on macOS                                                                          |
+| `src/shared/i18n/orca-i18n-instance.ts`                            | Import; `i18n.use(forkBrandingPostProcessor)` after the backend; `postProcess: [forkBrandingPostProcessor.name]` in init |
+| `src/main/window/createMainWindow.ts`                              | Initial `title`: `FORK_APP_NAME` instead of `'Orca'`                                                                     |
+| `src/main/window/window-title-status.ts`                           | Main window base title: `FORK_APP_NAME` instead of `'Orca'` (2 places)                                                   |
+| `src/main/window/main-window/main-window-close-lifecycle.ts`       | Tray-minimize notification title: `FORK_APP_NAME`                                                                        |
+| `src/main/tray/system-tray.ts`                                     | `baseTooltip()`: `FORK_APP_NAME` (production tooltip; the DEV tooltip stays)                                             |
+| `src/main/tray/mac-menu-bar-image.ts`                              | Menu bar template imports point at `resources/fork/branding/orcastra-menu-barTemplate{,@2x}.png`                         |
+| `src/main/window/desktop-integration/app-icon.ts`                  | `classicIcon` import points at `resources/fork/branding/orcastra-256.png`                                                |
+| `src/main/window/desktop-integration/async-window-icon.ts`         | Same `classicIcon` import                                                                                                |
+| `src/renderer/src/components/settings/appearance/app-icon-urls.ts` | `classicIconUrl` import points at `resources/fork/branding/orcastra-256.png`                                             |
 
 `src/main/index.ts` and `main-process-preflight.ts` sit at the 300-line lint cap. Keep their seams
 to a call or an import; put logic in `fork-branding-startup.ts`.

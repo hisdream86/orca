@@ -104,6 +104,7 @@ git grep -n "fork(slack)" -- ':!fork/' ':!FORK.md' ':!src/**/fork/**'
 | `src/renderer/src/components/sidebar/workspace-actions/context-menu/WorktreeContextMenuPopup.tsx`   | Add `<AddSlackThreadMenuItem>` after "Edit Details…"                                                                                                  |
 | `src/renderer/src/components/settings/browser/BrowserPane.tsx`                                      | Render `<SlackTeamIdsSettingsGroup />` before the new-profile dialog                                                                                  |
 | `src/renderer/src/components/settings/browser/browser-pane-search.ts`                               | Add `getSlackTeamIdsSearchEntry()` to the combined entries                                                                                            |
+| `mobile/src/host-screen/workspace-actions/workspace-details-sheet.tsx`                              | Import `FORK_ATTACHMENT_PROVIDER_LABELS` from `fork/core`; spread it last into `PROVIDER_LABELS`                                                      |
 
 If upstream adds a provider switch that TypeScript flags as non-exhaustive, extend it the same way:
 treat `isForkAttachmentProvider(provider)` as an identifier-keyed task, like Linear or Jira.

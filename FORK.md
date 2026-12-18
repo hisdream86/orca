@@ -90,15 +90,21 @@ Pick a short kebab-case feature name, say `<feature>`. Then:
      `contextBridge.exposeInMainWorld` cannot be called twice for one key, so never call
      `exposeInMainWorld('orcaFork', …)` from anywhere else; add your bridge and key there.
    - `ForkAttachmentProvider` (fork providers on `WorkspaceAttachment`) is in
-     `src/shared/fork/core/fork-attachment-provider.ts`; add a provider to its union and guard.
+     `src/shared/fork/core/fork-attachment-provider.ts`; add a provider to its union, its guard
+     and `FORK_ATTACHMENT_PROVIDER_LABELS` (mobile's provider label map spreads it).
 
 2. **Add the seams** in upstream files, each marked `fork(<feature>)`, and as few as possible.
 3. **Write `fork/features/<feature>.md`** with: what the feature adds, its layout, and a seam table
    (upstream file → what to re-apply after a conflict). Add a row for it to the feature table above.
 4. **Keep the feature to one or a few commits**, so each sync replays little.
 5. **Verify** with typecheck, your fork tests and
-   `pnpm check:changed --base="$(cat .fork-base)" --maxWorkers=3`. Prove UI changes in a running
-   build (see [Build and run](#build-and-run)).
+   `pnpm check:changed --base="$(cat .fork-base)" --maxWorkers=3`. Also run:
+   - the [CI typechecks](#ci-on-the-fork): local `tc:*` misses some errors CI reports;
+   - the upstream tests next to every seam you added or changed (for example
+     `pnpm test src/main/ipc/pty/delivery --maxWorkers=2` for a seam in `src/main/ipc/pty/`). A seam
+     runs inside upstream code, so upstream's own tests are where it breaks.
+
+   Prove UI changes in a running build (see [Build and run](#build-and-run)).
 
 `git grep -n "fork(<feature>)"` is the source of truth for a feature's seams. The table in its
 notes is a guide to what each seam does.
@@ -112,6 +118,8 @@ git grep -n "fork(" -- ':!fork/' ':!FORK.md' ':!src/**/fork/**' ':!config/fork/*
 - `main` is `<release tag> + fork commits`. The tag it sits on is recorded in `.fork-base`.
 - Work on a feature branch from `main` and open a PR into `main` of **hisdream86/orcastra**.
   PRs are merged with **rebase-merge**, which keeps `main` a short, linear stack on the tag.
+- **Merge only after PR Checks and Mobile Checks (when it runs) pass** on the PR (see
+  [CI on the fork](#ci-on-the-fork)). Wait for them with `gh pr checks <n> -R hisdream86/orcastra --watch`.
 
 ```sh
 git fetch origin
@@ -152,8 +160,13 @@ echo "$NEW" > .fork-base
 git commit -m "chore(fork): base on $NEW" .fork-base
 
 pnpm install --frozen-lockfile              # the lockfile changes between releases
+pnpm -C mobile install --frozen-lockfile
 pnpm tc:node && pnpm tc:web && pnpm tc:cli
-pnpm test src/shared/fork                   # every fork feature's tests
+pnpm typecheck:ci                           # CI's typecheck (bun), see "CI on the fork"
+(cd mobile && node ../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs \
+  --compiler=bun --project=mobile/tsconfig.json && node scripts/check-tests-typecheck-ratchet.mjs)
+pnpm test src/shared/fork src/main/fork     # every fork feature's tests
+# plus the upstream tests next to every seam that conflicted
 pnpm check:changed --base="$NEW" --maxWorkers=3
 git push --force-with-lease=main:"$OLD_MAIN" origin main
 
@@ -162,10 +175,55 @@ git rebase --onto main "$OLD_MAIN" feat/<feature>
 git push --force-with-lease origin feat/<feature>
 ```
 
-Then rebuild (below). The version reads `<new tag version>-local.<time>.<commit>`.
+Then re-check the workflows (see [CI on the fork](#ci-on-the-fork)) and rebuild (below). The
+version reads `<new tag version>-local.<time>.<commit>`.
 
 If an `upstream` remote is missing, add it with
 `git remote add upstream https://github.com/stablyai/orca.git`.
+
+## CI on the fork
+
+Upstream's GitHub Actions workflows run on this fork too: PR Checks on every PR, Mobile Checks on
+PRs that touch `mobile/`, `src/shared/` or other paths mobile imports, and the push workflows
+(lint, guards, Mobile Checks, cache warmers and so on) on `main`.
+
+- **Never edit or delete upstream workflow files** (`.github/workflows/`). They would conflict at
+  every sync.
+- A workflow that does not fit the fork (it needs upstream's secrets or settings, publishes a
+  release, or enforces upstream's PR policy) is turned off in the repo instead:
+
+  ```sh
+  gh workflow disable "<workflow name>" -R hisdream86/orcastra
+  gh workflow list -R hisdream86/orcastra --all     # state of every workflow
+  ```
+
+- **Re-check after each sync.** New upstream workflows arrive enabled. Run the list above, and
+  disable any new workflow that does not fit, adding it below with the reason.
+- **PR Checks and Mobile Checks (when it runs) must pass** before a fork PR merges. A seam can
+  break upstream's own tests and typechecks, so their failures count as the fork's.
+
+Disabled workflows and why:
+
+<!-- To be filled in once the owner decides which workflows to disable. -->
+
+- _None yet._
+
+### Local commands that match CI
+
+Local `pnpm tc:*` and `check:changed` pick the **tsrs** compiler on Apple silicon. CI's typecheck
+runs **bun** (`pnpm typecheck:ci`), which also reports project-membership errors such as TS6307
+("File ... is not listed within the file list of project"). Mobile is its own package and is not
+covered by the root checks at all. Before pushing, run:
+
+```sh
+pnpm typecheck:ci                                          # CI's typecheck job
+pnpm -C mobile install --frozen-lockfile                   # once per workspace
+(cd mobile && node ../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs \
+  --compiler=bun --project=mobile/tsconfig.json && node scripts/check-tests-typecheck-ratchet.mjs)
+```
+
+Only a web project error? `node config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --compiler=bun --project=config/tsconfig.tc.web.json`
+checks just that project.
 
 ## Build and run
 
@@ -256,6 +314,7 @@ git grep -n "fork(core)" -- ':!fork/' ':!FORK.md' ':!src/**/fork/**'
 | Upstream file                                                                              | What to re-apply                                                                                                    |
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
 | `AGENTS.md`                                                                                | The short "This repository is a fork" section near the top, pointing agents to this file                            |
+| `config/tsconfig.tc.web.json`                                                              | `"../src/preload/fork/**/*"` in `include`, after `"../src/preload/index.ts"`                                        |
 | `src/preload/index.ts`                                                                     | Side-effect import `./fork/core/expose-orca-fork-api`                                                               |
 | `src/cli/discovery/command-scoped-flag-help.ts`                                            | Import `forkFlagHelp` from `../fork/core/fork-flag-help`; return `forkFlagHelp(command, flag) ?? <upstream lookup>` |
 | `src/shared/worktree/types.ts`                                                             | Import `ForkAttachmentProvider`, then add `\| ForkAttachmentProvider` to `WorkspaceAttachment['provider']`          |
