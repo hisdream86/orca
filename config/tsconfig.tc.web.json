@@ -13,6 +13,8 @@
     "../src/preload/api-types.ts",
     "../src/preload/api/**/*",
     "../src/preload/index.ts",
+    // fork(core): the preload fork bridges src/preload/index.ts imports.
+    "../src/preload/fork/**/*",
     "../src/preload/history-swipe/history-swipe-wheel.ts",
     "../src/preload/backend/acquire-backend-port.ts",
     "../src/preload/usage/backend-port-client.ts",
