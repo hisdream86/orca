@@ -204,9 +204,18 @@ PRs that touch `mobile/`, `src/shared/` or other paths mobile imports, and the p
 
 Disabled workflows and why:
 
-<!-- To be filled in once the owner decides which workflows to disable. -->
+| Workflow                             | File                                                         | Why                                                                                                            |
+| ------------------------------------ | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| PR description                       | `.github/workflows/pr-description.yml`                       | Checks upstream's PR template; fork PRs do not use it.                                                         |
+| Mobile Android Dependency Submission | `.github/workflows/mobile-android-dependency-submission.yml` | Dependency graph is off on the repo, and the fork ships no mobile app.                                         |
+| Mobile Android Release               | `.github/workflows/mobile-android-release.yml`               | Tag-triggered store release; the fork has no signing keys, and an upstream tag pushed here must not start one. |
+| Mobile iOS Release                   | `.github/workflows/mobile-ios-release.yml`                   | Tag-triggered store release; the fork has no signing keys, and an upstream tag pushed here must not start one. |
+| Pullfrog                             | `.github/workflows/pullfrog.yml`                             | Upstream's manual Claude automation; needs upstream's secrets.                                                 |
 
-- _None yet._
+To turn one back on: `gh workflow enable "<workflow name>" -R hisdream86/orcastra`.
+
+After each upstream sync, compare `gh workflow list -R hisdream86/orcastra --all` with this table:
+new upstream workflows arrive enabled and need the same review.
 
 ### Local commands that match CI
 
