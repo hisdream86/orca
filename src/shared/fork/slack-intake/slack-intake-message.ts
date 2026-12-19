@@ -17,8 +17,13 @@ export type SlackRawMessage = {
    *  on a message whose `user` is set: a person posting through an app with their own token, or an app
    *  posting as its bot user. `users.info` tells which. */
   viaApp: boolean
+  /** The posting bot, when the message carries a `bot_id`; search hits never do. */
+  bot?: SlackBotIdentity | null
   text: string
 }
+
+/** A bot that posted a message: its `bot_id`, app name, and the `username` it posted under, if any. */
+export type SlackBotIdentity = { id: string; name: string | null; postsAs: string | null }
 
 export type SlackSearchHit = Omit<SlackRawMessage, 'threadTs'> & {
   threadTs: string
@@ -54,6 +59,9 @@ export type SlackIntakeMessage = {
   userName: string | null
   isBot: boolean
   viaApp: boolean
+  bot?: SlackBotIdentity | null
+  /** A relay bot posted it for the person in `userName`; the bot's name or id. */
+  relayedBy?: string
   /** Why an app-posted message counts as a bot's: its author could not be checked. */
   botCheckError?: string
   text: string

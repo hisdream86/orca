@@ -67,6 +67,17 @@ Rules for all three:
   through an app too, and `users.info` decides. Without `users:read` (or on another error, retried
   after an hour), a mention is handed off for the bot to judge, while a DM or thread reply counts
   as a bot's and its skip names the error. A rate limit ends the tick.
+- **Relay bots:** some bots post people's messages for them, for example a translation app that
+  reposts each message as a bot message (no `user`, the app's `bot_id`, `username` = the person's
+  name). Their bot ids (B...) can be listed (`--add-relay-bot`, none by default). A listed bot's
+  message counts as the person it posts as: not a bot's, its author the `username`, its detail
+  `(via <bot name or id>)`, and the mention, thread-reply and DM rules apply as to anyone's. It has
+  no `user`, so it is never the owner's own or an excluded user's (a relayed copy of the owner's
+  own message is handed off too, for the bot to judge). Other bots stay skipped; a skipped bot
+  message posted under a name says `bot message (<bot id>, posts as <name>)`, so a candidate is
+  easy to find in the status. Search gives a bot's message an empty `user` and no `bot_id`, so a
+  mention without a `user` is read once with `conversations.replies` (cached per message) to learn
+  which bot posted it.
 - **Rate limits:** at most about 40 calls per tick (search is Tier 2, the rest Tier 3).
   A 429 ends the tick and waits out `Retry-After`. Any other error reading one thread, DM or kind
   (auth, `missing_scope`, network), except an unreadable channel, skips it for this tick and shows
@@ -232,12 +243,14 @@ the bot's sidebar. At most once an hour, after a tick, the poller sweeps them:
     printf %s "$SLACK_USER_TOKEN" | orca slack-intake token set   # verifies with auth.test, fills the owner id
     orca slack-intake set --bot Taskcatcher --kinds mention,thread-reply,dm --interval 60 --max-age 24
     orca slack-intake set --schedule 'Mon-Fri 08:00-20:00 60s' --schedule-default 10m
+    orca slack-intake set --add-relay-bot B0000000001   # also --remove-relay-bot, --relay-bots (replace)
     orca slack-intake enable
     orca slack-intake status
     orca slack-intake poll
     ```
 
-    `status` prints `N unreadable channels skipped` when there are any; `--json` has their ids
+    `status` lists the relay bots (`Relay bots: ...`; `settings.relayBotIds` in `--json`). It
+    prints `N unreadable channels skipped` when there are any; `--json` has their ids
     (`state.unreadable`, channel id -> when found). It prints the archive line and folder;
     `--json` has `state.archive` (counts, last sweep and archive, the 10 newest paths, failures,
     `folder`).
@@ -303,6 +316,7 @@ git grep -n "fork(slack-intake)" -- ':!fork/' ':!FORK.md' ':!src/**/fork/**'
 
 ```sh
 pnpm test src/shared/fork/slack-intake/slack-intake.test.ts
+pnpm test src/shared/fork/slack-intake/slack-intake-relay.test.ts
 pnpm test src/renderer/src/fork/slack-intake/SlackIntakeSettingsGroup.test.tsx
 pnpm test src/main/fork/slack-intake/slack-intake-bot-port.test.ts
 pnpm test src/shared/fork/slack-intake/slack-intake-archive.test.ts

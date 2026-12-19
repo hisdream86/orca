@@ -6,6 +6,7 @@ import { RuntimeClientError } from '../../runtime/connection/types'
 import { FORK_SLACK_INTAKE_RPC } from '../../../shared/fork/slack-intake/slack-intake-ipc-channels'
 import {
   isSlackIntakeKind,
+  normalizeSlackBotId,
   SLACK_INTAKE_KINDS
 } from '../../../shared/fork/slack-intake/slack-intake-settings'
 import {
@@ -83,6 +84,7 @@ export function formatStatus(status: SlackIntakeStatus): string {
     ...slackIntakePlanLines(status, utc),
     `Max age ${settings.maxAgeHours}h`,
     `Excluded users: ${settings.excludeUserIds.join(', ') || 'none'}`,
+    `Relay bots: ${settings.relayBotIds?.join(', ') || 'none'}`,
     `Last poll: ${time(state.lastPollAt)} · last success: ${time(state.lastSuccessAt)}`,
     ...(state.lastError ? [`Last error: ${state.lastError}`] : []),
     ...(unreadable > 0
@@ -130,6 +132,23 @@ function kindsFlag(context: HandlerContext): string[] | undefined {
     )
   }
   return kinds
+}
+
+/** A comma list of bot ids (B...); "" is an empty list. Unknown shapes fail rather than vanish. */
+function botIdsFlag(context: HandlerContext, name: string): string[] | undefined {
+  const value = getOptionalStringFlagAllowingEmpty(context.flags, name)
+  const ids = value
+    ?.split(',')
+    .map((id) => id.trim())
+    .filter(Boolean)
+  const bad = ids?.filter((id) => !normalizeSlackBotId(id)) ?? []
+  if (bad.length > 0) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--${name}: ${bad.join(', ')} is not a Slack bot id (B followed by letters and digits).`
+    )
+  }
+  return ids
 }
 
 function invalid(error: unknown): RuntimeClientError {
@@ -198,7 +217,10 @@ export const FORK_SLACK_INTAKE_HANDLERS: Record<string, CommandHandler> = {
       excludeUserIds: exclude
         ?.split(',')
         .map((id) => id.trim())
-        .filter(Boolean)
+        .filter(Boolean),
+      relayBotIds: botIdsFlag(context, 'relay-bots'),
+      addRelayBotIds: botIdsFlag(context, 'add-relay-bot'),
+      removeRelayBotIds: botIdsFlag(context, 'remove-relay-bot')
     }
     const patch = Object.fromEntries(
       Object.entries(fields).filter(([, value]) => value !== undefined)

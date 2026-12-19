@@ -25,7 +25,8 @@ describe('Slack Web API bot signal', () => {
             ts: '1800000000.000003',
             text: 'webhook',
             subtype: 'bot_message',
-            bot_id: 'B0HOOK0001'
+            bot_id: 'B0HOOK0001',
+            username: 'Person One'
           },
           { ts: '1800000000.000004', text: 'no user', ...appMarkers },
           {
@@ -46,6 +47,8 @@ describe('Slack Web API bot signal', () => {
       ['1800000000.000004', true, false],
       ['1800000000.000005', true, false]
     ])
+    // A relay bot is matched by bot_id, and its message counts as the name it posts under.
+    expect(messages[2].bot).toEqual({ id: 'B0HOOK0001', name: null, postsAs: 'Person One' })
   })
 
   it('reads a search hit built from blocks or attachments, whose text search leaves empty', async () => {

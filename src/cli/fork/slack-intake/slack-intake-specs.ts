@@ -34,7 +34,7 @@ export const FORK_SLACK_INTAKE_SPECS: CommandSpec[] = [
     path: ['slack-intake', 'set'],
     summary: 'Change Slack intake options',
     usage:
-      'orca slack-intake set [--bot <name>] [--kinds <mention,thread-reply,dm>] [--interval <seconds>] [--schedule <windows>|off] [--schedule-default <interval>] [--timezone <IANA>] [--holidays kr|none] [--max-age <hours>] [--exclude <U…,U…>] [--json]',
+      'orca slack-intake set [--bot <name>] [--kinds <mention,thread-reply,dm>] [--interval <seconds>] [--schedule <windows>|off] [--schedule-default <interval>] [--timezone <IANA>] [--holidays kr|none] [--max-age <hours>] [--exclude <U...,U...>] [--relay-bots <B...,B...>] [--add-relay-bot <B...>] [--remove-relay-bot <B...>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'bot',
@@ -45,7 +45,10 @@ export const FORK_SLACK_INTAKE_SPECS: CommandSpec[] = [
       'timezone',
       'holidays',
       'max-age',
-      'exclude'
+      'exclude',
+      'relay-bots',
+      'add-relay-bot',
+      'remove-relay-bot'
     ],
     notes: [
       '--interval is the fixed interval, used while no schedule is set.',
@@ -54,7 +57,8 @@ export const FORK_SLACK_INTAKE_SPECS: CommandSpec[] = [
       "Each schedule flag changes only its own part; a first schedule starts from this host's timezone, the fixed interval, no windows and no holidays. The poller wakes at a window boundary when it comes before the next poll.",
       '--bot names the Orca bot on this runtime that gets each message (as `orca bot list` prints it; default Taskcatcher). If it does not exist, messages wait and are retried, then skipped after 5 failed attempts.',
       '--kinds replaces which kinds are detected: mention, thread-reply, dm (default all three); pass "" to detect none.',
-      '--exclude replaces the list of Slack user ids whose messages are ignored, such as a notification bot (default none); pass "" to clear it.'
+      '--exclude replaces the list of Slack user ids whose messages are ignored, such as a notification bot (default none); pass "" to clear it.',
+      '--add-relay-bot and --remove-relay-bot change the list of relay bots: bots (bot_id, B...) that post people\'s messages for them, such as a translation app. A relay bot\'s message counts as the person it posts as, so it is handed off like theirs. --relay-bots replaces the whole list; pass "" to clear it. Each takes one id or several separated by commas. Status lists them; a skipped "bot message (B..., posts as <name>)" names a candidate.'
     ],
     examples: [
       'orca slack-intake set --bot Taskcatcher --interval 60 --max-age 24',
@@ -63,6 +67,8 @@ export const FORK_SLACK_INTAKE_SPECS: CommandSpec[] = [
       "orca slack-intake set --schedule 'Mon-Fri 08:00-12:00 60s; Mon-Fri 13:00-20:00 2m'",
       'orca slack-intake set --timezone Asia/Seoul --holidays kr',
       'orca slack-intake set --exclude U0123456789',
+      'orca slack-intake set --add-relay-bot B0123456789',
+      'orca slack-intake set --remove-relay-bot B0123456789',
       'orca slack-intake set --schedule off'
     ]
   },
@@ -104,7 +110,11 @@ const FLAG_HELP: Record<string, string> = {
   holidays:
     '--holidays kr|none     kr: Korean public holidays poll at the default interval (default none)',
   'max-age': '--max-age <hours>      Never hand off messages older than this (default 24)',
-  exclude: '--exclude <U…,U…>      Slack user ids whose messages are ignored (default none)'
+  exclude: '--exclude <U...,U...>  Slack user ids whose messages are ignored (default none)',
+  'relay-bots':
+    '--relay-bots <B...,B...>  Replace the relay bots, whose messages count as the person',
+  'add-relay-bot': '--add-relay-bot <B...>  Add relay bots (bot_id) to the list',
+  'remove-relay-bot': '--remove-relay-bot <B...>  Remove relay bots from the list'
 }
 
 export function forkSlackIntakeFlagHelp(command: string, flag: string): string | undefined {

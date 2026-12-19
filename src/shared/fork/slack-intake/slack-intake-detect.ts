@@ -15,6 +15,7 @@ import {
   type SlackReadApi
 } from './slack-intake-message'
 import { SlackIntakeBotUsers } from './slack-intake-bot-users'
+import { applySlackRelayBots, SlackIntakeBotHits } from './slack-intake-relay'
 
 /**
  * Deterministic detection, no AI: three read-only sources, merged and deduped per `<channel>/<ts>`.
@@ -62,7 +63,7 @@ function errorText(error: unknown): string {
 }
 
 export type SlackIntakeDetectInput = {
-  settings: Pick<SlackIntakeSettings, 'ownerUserId' | 'teamUrl' | 'kinds'>
+  settings: Pick<SlackIntakeSettings, 'ownerUserId' | 'teamUrl' | 'kinds' | 'relayBotIds'>
   nowMs: number
   /** Mention search reads back to here (seconds). */
   mentionOldestSeconds: number
@@ -88,6 +89,7 @@ export class SlackIntakeDetector {
   private threadCursor = 0
   private dmCursor = 0
   private readonly botUsers: SlackIntakeBotUsers
+  private readonly botHits: SlackIntakeBotHits
 
   private readonly isTransient: (error: unknown) => boolean
   private readonly isUnreadable: (error: unknown) => boolean
@@ -99,6 +101,9 @@ export class SlackIntakeDetector {
     this.isTransient = options.isTransient ?? (() => false)
     this.isUnreadable = options.isUnreadable ?? (() => false)
     this.botUsers = new SlackIntakeBotUsers((userId) => api.isBotUser(userId), this.isTransient)
+    this.botHits = new SlackIntakeBotHits((channelId, threadTs, oldestTs) =>
+      api.replies(channelId, threadTs, oldestTs)
+    )
   }
 
   async detect(input: SlackIntakeDetectInput): Promise<SlackIntakeDetection> {
@@ -125,6 +130,7 @@ export class SlackIntakeDetector {
     }
     if (kinds.has('mention')) {
       await guard('mentions', () => this.detectMentions(owner, input, detection))
+      await this.botHits.identify(detection.messages, guard)
     }
     if (kinds.has('thread-reply') || kinds.has('dm')) {
       // The participation search also names the DMs the owner is active in, read first.
@@ -137,6 +143,7 @@ export class SlackIntakeDetector {
       await guard('direct messages', () => this.detectDirectMessages(input, detection, guard))
     }
     detection.messages = mergeSlackIntakeMessages(detection.messages)
+    applySlackRelayBots(detection.messages, input.settings.relayBotIds)
     await this.botUsers.resolveAppAuthors(owner, input.nowMs, detection)
     return detection
   }
