@@ -201,6 +201,12 @@ PRs that touch `mobile/`, `src/shared/` or other paths mobile imports, and the p
   disable any new workflow that does not fit, adding it below with the reason.
 - **PR Checks and Mobile Checks (when it runs) must pass** before a fork PR merges. A seam can
   break upstream's own tests and typechecks, so their failures count as the fork's.
+  - **Known failure: the PR Checks `package` job** (and the `PR checks passed` summary after it).
+    It runs when a PR touches packaging-relevant paths such as `src/cli/`. Its step "Verify
+    root-package marker payloads" reads `./opt/Orca/resources/package-type` from the Linux deb and
+    rpm, but `fork(branding)` installs them under `/opt/Orcastra`. The fork ships no Linux desktop
+    app, so this job does not block a merge. Every other PR Checks job, and Mobile Checks, must
+    still pass.
 
 Disabled workflows and why:
 
