@@ -1,4 +1,5 @@
 import type {
+  SlackBotIdentity,
   SlackChannelType,
   SlackDirectConversation,
   SlackRawMessage,
@@ -225,6 +226,12 @@ function isViaApp(message: JsonRecord): boolean {
   )
 }
 
+function botIdentity(message: JsonRecord): SlackBotIdentity | null {
+  const profile = jsonRecord(message.bot_profile)
+  const id = jsonString(message.bot_id) ?? jsonString(profile.id)
+  return id ? { id, name: jsonString(profile.name), postsAs: jsonString(message.username) } : null
+}
+
 /** Membership and channel-setting notices: nobody wrote these to the owner. */
 const NOTICE_SUBTYPES: readonly unknown[] = [
   'channel_join',
@@ -254,6 +261,7 @@ function toRawMessage(raw: unknown): SlackRawMessage | null {
     userName: typeof name === 'string' && name ? name : null,
     isBot: isBotMessage(message),
     viaApp: isViaApp(message),
+    bot: botIdentity(message),
     text: slackMessageText(message)
   }
 }

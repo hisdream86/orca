@@ -55,17 +55,21 @@ export function slackMessageSkipReason(
   settings: Pick<SlackIntakeSettings, 'ownerUserId' | 'excludeUserIds'>
 ): string | null {
   if (message.isBot) {
+    // A bot posting under a person's name may be a relay bot; name it so it can be listed.
     return message.botCheckError
       ? `bot message (author not checked: ${message.botCheckError})`
-      : 'bot message'
+      : message.bot?.postsAs
+        ? `bot message (${message.bot.id}, posts as ${message.bot.postsAs})`
+        : 'bot message'
   }
-  if (!message.userId) {
+  if (!message.userId && !message.relayedBy) {
     return 'no author'
   }
-  if (message.userId === settings.ownerUserId) {
+  // A relayed message has no `user`, so it is never the owner's own or an excluded user's.
+  if (message.userId && message.userId === settings.ownerUserId) {
     return 'own message'
   }
-  if (settings.excludeUserIds.includes(message.userId)) {
+  if (message.userId && settings.excludeUserIds.includes(message.userId)) {
     return 'excluded user'
   }
   if (
@@ -199,7 +203,7 @@ export async function runSlackIntakeTick(
       summary: slackMessageSummary(message.text),
       permalink: message.permalink,
       action: result.action,
-      detail: result.detail
+      detail: message.relayedBy ? `${result.detail} (via ${message.relayedBy})` : result.detail
     }
     if (result.bot) {
       outcome.bot = result.bot

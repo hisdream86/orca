@@ -90,9 +90,11 @@ export function slackIntakeHandoffMail(
   archivePath: string | null = null
 ): { subject: string; body: string } {
   const { thread } = context
-  const author = message.userName
-    ? `${message.userName} (${message.userId ?? 'unknown id'})`
-    : (message.userId ?? 'unknown')
+  const author = message.relayedBy
+    ? `${message.userName ?? 'unknown'} (posted for them by the bot ${message.relayedBy})`
+    : message.userName
+      ? `${message.userName} (${message.userId ?? 'unknown id'})`
+      : (message.userId ?? 'unknown')
   const summary = slackMessageSummary(message.text, thread[0]?.text ?? '')
   const subject = `Slack ${KIND_LABEL[message.kind]} in ${channelLabel(message)}: ${summary || 'no text'}`
   const body = [

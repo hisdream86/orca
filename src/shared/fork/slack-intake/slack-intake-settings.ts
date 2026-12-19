@@ -34,6 +34,9 @@ export type SlackIntakeSettings = {
   schedule: SlackIntakeSchedule | null
   /** Messages from these Slack users are never handed off, e.g. a notification bot (default: none). */
   excludeUserIds: string[]
+  /** Bots (`bot_id`, B...) that post people's messages for them, such as a translation app: their
+   *  messages count as the person named in the message's `username` (default: none). */
+  relayBotIds: string[]
   maxAgeHours: number
   /** The Orca bot on this runtime each new message is handed to (`bot:<name>`). */
   handoffBot: string
@@ -51,6 +54,7 @@ export const DEFAULT_SLACK_INTAKE_SETTINGS: SlackIntakeSettings = {
   pollIntervalSeconds: 60,
   schedule: null,
   excludeUserIds: [],
+  relayBotIds: [],
   maxAgeHours: 24,
   handoffBot: SLACK_INTAKE_DEFAULT_BOT,
   kinds: [...SLACK_INTAKE_KINDS]
@@ -64,6 +68,22 @@ export function normalizeSlackUserId(value: unknown): string | null {
   }
   const id = value.trim().toUpperCase()
   return SLACK_USER_ID.test(id) ? id : null
+}
+
+const SLACK_BOT_ID = /^B[A-Z0-9]{6,}$/
+
+export function normalizeSlackBotId(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null
+  }
+  const id = value.trim().toUpperCase()
+  return SLACK_BOT_ID.test(id) ? id : null
+}
+
+function idList(value: unknown, normalize: (id: unknown) => string | null): string[] | null {
+  return Array.isArray(value)
+    ? [...new Set(value.map(normalize).filter((id): id is string => id !== null))]
+    : null
 }
 
 function boundedInteger(value: unknown, min: number, max: number, fallback: number): number {
@@ -91,9 +111,6 @@ function kindList(value: unknown): SlackIntakeKind[] | null {
 export function normalizeSlackIntakeSettings(value: unknown): SlackIntakeSettings {
   const input = jsonRecord(value)
   const defaults = DEFAULT_SLACK_INTAKE_SETTINGS
-  const excluded = Array.isArray(input.excludeUserIds)
-    ? input.excludeUserIds.map(normalizeSlackUserId).filter((id): id is string => id !== null)
-    : defaults.excludeUserIds
   const teamUrl =
     typeof input.teamUrl === 'string' &&
     /^https:\/\/[a-z0-9.-]+\.slack\.com\/?$/i.test(input.teamUrl)
@@ -109,7 +126,8 @@ export function normalizeSlackIntakeSettings(value: unknown): SlackIntakeSetting
     teamUrl,
     pollIntervalSeconds,
     schedule: normalizeSlackIntakeSchedule(input.schedule, pollIntervalSeconds),
-    excludeUserIds: [...new Set(excluded)],
+    excludeUserIds: idList(input.excludeUserIds, normalizeSlackUserId) ?? defaults.excludeUserIds,
+    relayBotIds: idList(input.relayBotIds, normalizeSlackBotId) ?? defaults.relayBotIds,
     maxAgeHours: boundedInteger(
       input.maxAgeHours,
       1,
@@ -124,10 +142,14 @@ export function normalizeSlackIntakeSettings(value: unknown): SlackIntakeSetting
 /** Fields a caller may change; ownerUserId and teamUrl come only from auth.test. `schedule`
  *  null clears it; an object changes only the fields it names, starting from the current
  *  schedule or, when there is none, this host's timezone, the fixed interval, no windows and no
- *  holidays. */
+ *  holidays. `addRelayBotIds` and `removeRelayBotIds` change the relay list in place. */
 export type SlackIntakeSettingsPatch = Partial<
   Omit<SlackIntakeSettings, 'ownerUserId' | 'teamUrl' | 'schedule'>
-> & { schedule?: Partial<SlackIntakeSchedule> | null }
+> & {
+  schedule?: Partial<SlackIntakeSchedule> | null
+  addRelayBotIds?: string[]
+  removeRelayBotIds?: string[]
+}
 
 function definedFields(value: unknown): Record<string, unknown> {
   return Object.fromEntries(Object.entries(jsonRecord(value)).filter(([, v]) => v !== undefined))
@@ -137,8 +159,20 @@ export function applySlackIntakeSettingsPatch(
   current: SlackIntakeSettings,
   patch: unknown
 ): SlackIntakeSettings {
-  const { ownerUserId: _owner, teamUrl: _team, schedule, ...rest } = definedFields(patch)
+  const {
+    ownerUserId: _owner,
+    teamUrl: _team,
+    schedule,
+    addRelayBotIds,
+    removeRelayBotIds,
+    ...rest
+  } = definedFields(patch)
   const next: Record<string, unknown> = { ...current, ...rest }
+  const removed = new Set(idList(removeRelayBotIds, normalizeSlackBotId))
+  const relays = idList(next.relayBotIds, normalizeSlackBotId) ?? current.relayBotIds
+  next.relayBotIds = [...relays, ...(idList(addRelayBotIds, normalizeSlackBotId) ?? [])].filter(
+    (id) => !removed.has(id)
+  )
   if (schedule === null) {
     next.schedule = null
   } else if (schedule !== undefined) {
